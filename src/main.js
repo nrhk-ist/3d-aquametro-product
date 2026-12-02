@@ -1,0 +1,415 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createParts, GROUPS } from './parts/index.js';
+import { clipPlane, clipState, setClipping } from './parts/common.js';
+import { createFluid } from './fluid.js';
+import { CYCLE_VOLUME_L, TAU } from './kinematics.js';
+
+const isMobile = matchMedia('(max-width: 700px)').matches;
+
+// ------------------------------------------------------------------ 描画の準備
+
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+app.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+labelRenderer.domElement.id = 'labels';
+document.body.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a2230);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 40;
+controls.maxDistance = 1400;
+
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3328, 0.8));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(120, 260, 160);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -200, right: 200, top: 200, bottom: -200, near: 10, far: 800 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// 床（影を受けるだけ）
+{
+  const g = new THREE.CircleGeometry(600, 64);
+  g.rotateX(-Math.PI / 2);
+  const floor = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: 0.25 }));
+  floor.position.y = -60;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  const grid = new THREE.PolarGridHelper(300, 12, 8, 64, 0x3a4a60, 0x2a3646);
+  grid.position.y = -59.9;
+  scene.add(grid);
+}
+
+// ------------------------------------------------------------------ 部品と流れ
+
+const parts = createParts();
+const byId = Object.fromEntries(parts.map((p) => [p.id, p]));
+const model = new THREE.Group();
+scene.add(model);
+for (const p of parts) model.add(p.root);
+
+const fluid = createFluid();
+model.add(fluid.group);
+
+// 名前のラベル
+const labels = [];
+for (const p of parts) {
+  const div = document.createElement('div');
+  div.className = 'label';
+  div.textContent = p.name;
+  div.addEventListener('click', () => select(p));
+  const obj = new CSS2DObject(div);
+  obj.position.copy(p.anchor);
+  p.root.add(obj);
+  obj.visible = false;
+  labels.push(obj);
+}
+
+// ------------------------------------------------------------------ 状態
+
+const state = {
+  theta: 0.6,
+  volume: 0,
+  flow: 200, // L/h
+  speed: 0.05,
+  playing: true,
+  step: 0,
+  explode: 0,
+  explodeTarget: 0,
+};
+
+// ------------------------------------------------------------------ 画面の部品
+
+const $ = (id) => document.getElementById(id);
+
+$('panel-toggle').addEventListener('click', () => $('panel').classList.toggle('open'));
+if (isMobile) $('panel').classList.remove('open');
+
+// 分解
+const explodeInput = $('explode');
+explodeInput.addEventListener('input', () => (state.explodeTarget = explodeInput.value / 100));
+const setExplode = (k) => {
+  state.explodeTarget = k;
+  explodeInput.value = k * 100;
+};
+$('btn-assemble').addEventListener('click', () => setExplode(0));
+$('btn-explode').addEventListener('click', () => setExplode(1));
+
+// 断面
+const CLIP_AXES = {
+  z: { normal: new THREE.Vector3(0, 0, -1), min: -55, max: 55, def: 0 },
+  x: { normal: new THREE.Vector3(-1, 0, 0), min: -90, max: 90, def: 0 },
+  y: { normal: new THREE.Vector3(0, -1, 0), min: -30, max: 65, def: 10 },
+};
+let clipAxis = 'z';
+const clipPos = $('clip-pos');
+const chkClip = $('chk-clip');
+function updateClipPlane() {
+  const a = CLIP_AXES[clipAxis];
+  clipPlane.normal.copy(a.normal);
+  clipPlane.constant = Number(clipPos.value);
+}
+function setClipAxis(axis) {
+  clipAxis = axis;
+  const a = CLIP_AXES[axis];
+  clipPos.min = a.min;
+  clipPos.max = a.max;
+  clipPos.value = a.def;
+  for (const b of $('clip-axis').querySelectorAll('button')) b.classList.toggle('on', b.dataset.axis === axis);
+  updateClipPlane();
+}
+function setClip(on) {
+  chkClip.checked = on;
+  setClipping(on);
+}
+chkClip.addEventListener('change', () => setClip(chkClip.checked));
+clipPos.addEventListener('input', () => {
+  updateClipPlane();
+  if (!chkClip.checked) setClip(true);
+});
+for (const b of $('clip-axis').querySelectorAll('button'))
+  b.addEventListener('click', () => {
+    setClipAxis(b.dataset.axis);
+    if (!chkClip.checked) setClip(true);
+  });
+setClipAxis('z');
+
+// 動き
+const flowInput = $('flow');
+flowInput.addEventListener('input', () => {
+  state.flow = Number(flowInput.value);
+  $('flow-label').textContent = `${state.flow} L/h`;
+});
+$('speed').addEventListener('change', (e) => (state.speed = Number(e.target.value)));
+const btnPlay = $('btn-play');
+function setPlaying(on) {
+  state.playing = on;
+  btnPlay.textContent = on ? '一時停止' : '再生';
+}
+btnPlay.addEventListener('click', () => setPlaying(!state.playing));
+$('btn-step').addEventListener('click', () => {
+  setPlaying(false);
+  state.step += Math.PI / 4;
+});
+$('btn-reset-total').addEventListener('click', () => (state.volume = 0));
+
+// 流れの表示
+const bindCheck = (id, fn) => {
+  const el = $(id);
+  el.addEventListener('change', () => fn(el.checked));
+  fn(el.checked);
+};
+bindCheck('chk-oil', (v) => (fluid.show.oil = v));
+bindCheck('chk-pockets', (v) => (fluid.show.pockets = v));
+bindCheck('chk-particles', (v) => (fluid.show.particles = v));
+bindCheck('chk-labels', (v) => labels.forEach((l) => (l.visible = v)));
+
+// 部品リスト
+const rows = new Map();
+const MODES = [
+  ['solid', '表示'],
+  ['ghost', '透明'],
+  ['hidden', '隠す'],
+];
+for (const g of GROUPS) {
+  const h = document.createElement('div');
+  h.className = 'part-group';
+  h.textContent = g.name;
+  $('parts').appendChild(h);
+  for (const id of g.ids) {
+    const p = byId[id];
+    const row = document.createElement('div');
+    row.className = 'part-row';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.name;
+    name.addEventListener('click', () => reveal(p));
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    const btns = {};
+    for (const [m, label] of MODES) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.addEventListener('click', () => setMode(p, m));
+      seg.appendChild(b);
+      btns[m] = b;
+    }
+    row.append(name, seg);
+    $('parts').appendChild(row);
+    rows.set(p, { row, btns });
+  }
+}
+
+function setMode(p, m) {
+  p.setMode(m);
+  const r = rows.get(p);
+  for (const [k, b] of Object.entries(r.btns)) b.classList.toggle('on', k === m);
+}
+const setModes = (fn) => parts.forEach((p) => setMode(p, fn(p)));
+$('btn-all-solid').addEventListener('click', () => setModes(() => 'solid'));
+$('btn-all-ghost').addEventListener('click', () => setModes(() => 'ghost'));
+setModes(() => 'solid');
+
+// ------------------------------------------------------------------ 部品を選ぶ
+
+let selected = null;
+function select(p, focus = false) {
+  if (selected) {
+    selected.setHighlight(false);
+    rows.get(selected).row.classList.remove('selected');
+  }
+  selected = p;
+  if (!p) {
+    $('part-info').hidden = true;
+    return;
+  }
+  p.setHighlight(true);
+  rows.get(p).row.classList.add('selected');
+  $('pi-name').textContent = p.name;
+  $('pi-mat').textContent = `材質: ${p.material}`;
+  $('pi-role').textContent = p.role;
+  $('part-info').hidden = false;
+  if (focus) focusOn(p);
+}
+// 中の部品を選んだときは、外側の部品を透かして見えるようにする
+const SHELLS = ['housing', 'chamber', 'cover', 'coverScrews', 'smallGasket', 'bigGasket', 'topLid', 'lidScrews', 'registerCase'];
+function reveal(p) {
+  setExplode(0);
+  for (const id of SHELLS) if (id !== p.id && byId[id].mode === 'solid') setMode(byId[id], 'ghost');
+  if (p.mode !== 'solid') setMode(p, 'solid');
+  select(p, true);
+}
+
+$('part-info-close').addEventListener('click', () => select(null));
+$('pi-solo').addEventListener('click', () => {
+  if (!selected) return;
+  setModes((p) => (p === selected ? 'solid' : 'hidden'));
+  focusOn(selected);
+});
+$('pi-ghost').addEventListener('click', () => selected && setMode(selected, 'ghost'));
+$('pi-hide').addEventListener('click', () => selected && setMode(selected, 'hidden'));
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', (e) => (downAt = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const meshes = parts.filter((p) => p.mode === 'solid').flatMap((p) => p.meshes);
+  const hit = raycaster
+    .intersectObjects(meshes, false)
+    .find((h) => !(clipState.on && h.object.userData.part.clip && clipPlane.distanceToPoint(h.point) < 0));
+  select(hit ? hit.object.userData.part : null);
+});
+
+// ------------------------------------------------------------------ 視点
+
+const tween = { t: 1, from: null, to: null };
+function flyTo(pos, target) {
+  tween.from = { pos: camera.position.clone(), target: controls.target.clone() };
+  const t = new THREE.Vector3(...target);
+  // 縦長の画面（スマホ）では引いて全体が入るようにする
+  const fit = Math.max(1, 1.15 / camera.aspect);
+  tween.to = { pos: new THREE.Vector3(...pos).sub(t).multiplyScalar(fit).add(t), target: t };
+  tween.t = 0;
+}
+function focusOn(p) {
+  const box = new THREE.Box3().setFromObject(p.root);
+  if (box.isEmpty()) return;
+  const c = box.getCenter(new THREE.Vector3());
+  const r = Math.max(30, box.getSize(new THREE.Vector3()).length());
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  flyTo(c.clone().addScaledVector(dir, r * 2.2).toArray(), c.toArray());
+}
+
+const VIEWS = {
+  overview() {
+    setExplode(0);
+    setClip(false);
+    setModes(() => 'solid');
+    flyTo([190, 140, 230], [25, 5, 0]);
+  },
+  top() {
+    setExplode(0);
+    setClip(false);
+    const hide = new Set(['cover', 'coverScrews', 'driveMagnet', 'bigGasket', 'topLid', 'lidScrews', 'followerMagnet', 'gears', 'counter', 'registerCase']);
+    setModes((p) => (hide.has(p.id) ? 'hidden' : p.id === 'housing' ? 'ghost' : 'solid'));
+    flyTo([28, 175, 55], [28, 8, -4]);
+  },
+  section() {
+    setExplode(0);
+    setModes(() => 'solid');
+    setClipAxis('z');
+    setClip(true);
+    flyTo([90, 85, 215], [25, 10, 0]);
+  },
+  exploded() {
+    setClip(false);
+    setModes(() => 'solid');
+    setExplode(1);
+    flyTo([420, 330, 520], [40, 135, 0]);
+  },
+  flow() {
+    setExplode(0);
+    setClip(false);
+    const ghost = new Set(['housing', 'chamber', 'cover', 'topLid', 'registerCase', 'bigGasket', 'smallGasket', 'lidScrews', 'coverScrews']);
+    setModes((p) => (ghost.has(p.id) ? 'ghost' : 'solid'));
+    flyTo([140, 150, 190], [20, 5, 0]);
+  },
+  reset() {
+    VIEWS.overview();
+    select(null);
+    state.flow = 200;
+    flowInput.value = 200;
+    $('flow-label').textContent = '200 L/h';
+    setPlaying(true);
+  },
+};
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => VIEWS[b.dataset.view]());
+
+camera.position.set(190, 140, 230);
+controls.target.set(25, 5, 0);
+VIEWS.overview();
+tween.t = 0.999;
+
+// ------------------------------------------------------------------ 毎フレーム
+
+const timer = new THREE.Timer();
+timer.connect(document);
+const fmt = (n, d) => n.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function frame(time) {
+  timer.update(time);
+  const dt = Math.max(0, Math.min(timer.getDelta(), 0.05));
+
+  // ピストンの回転: 1 回転 = CYCLE_VOLUME_L
+  const rps = state.flow / 3600 / CYCLE_VOLUME_L;
+  let dTheta = 0;
+  if (state.playing) dTheta = rps * state.speed * TAU * dt;
+  else if (state.step > 0) {
+    dTheta = Math.min(state.step, dt * 2.5);
+    state.step -= dTheta;
+  }
+  state.theta += dTheta;
+  state.volume += (dTheta / TAU) * CYCLE_VOLUME_L;
+
+  state.explode += (state.explodeTarget - state.explode) * Math.min(1, dt * 5);
+  if (Math.abs(state.explodeTarget - state.explode) < 1e-4) state.explode = state.explodeTarget;
+  for (const p of parts) {
+    p.setExplode(state.explode);
+    p.update(state);
+  }
+  fluid.update(state.theta, byId.chamber.root.position, state.explode);
+
+  if (tween.t < 1) {
+    tween.t = Math.min(1, tween.t + dt / 0.9);
+    const k = 1 - (1 - tween.t) ** 3;
+    camera.position.lerpVectors(tween.from.pos, tween.to.pos, k);
+    controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+  }
+  controls.update();
+
+  $('ro-flow').textContent = `${fmt(state.flow, 0)} L/h`;
+  $('ro-rps').textContent = `${fmt(rps, 2)} 回/秒`;
+  $('ro-speed').textContent = state.playing ? `${fmt(rps * state.speed, 2)} 回/秒` : '停止中';
+  $('ro-total').textContent = `${fmt(state.volume, 3)} L`;
+
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+// 確認用
+window.__contoil = { state, parts: byId, VIEWS, setClipAxis, setClip, setMode, select };
