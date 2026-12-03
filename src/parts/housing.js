@@ -2,41 +2,69 @@ import * as THREE from 'three';
 import { Part, metal, ring } from './common.js';
 import { G } from '../kinematics.js';
 
-// ハウジング（本体）: 黄銅の鋳物。左右に配管をつなぐねじ（G 3/4）、中に計量室が入る
+// X 方向に x0 から長さ h の筒を、side（-1: 左, 1: 右）の側に配管の高さで置く
+function alongX(geo, side) {
+  geo.rotateZ(-Math.PI / 2);
+  if (side < 0) geo.rotateY(Math.PI);
+  geo.translate(0, G.pipeY, 0);
+  return geo;
+}
+
+// ハウジング（本体）: 黄銅の鋳物を赤く塗ったもの。上から見て丸い、背の低い胴の下寄りに
+// 左右の接続ねじ（G 3/4）が短く出ていて、中に計量室が入る
 export function createHousing() {
   const p = new Part({
     id: 'housing',
     name: 'ハウジング（本体）',
     material: '黄銅の鋳物（フランジ形は球状黒鉛鋳鉄 GJS 400-15）、外側は赤のエナメル塗装（RAL 3013）',
     role:
-      '配管につなぐ本体。左（入口）から入った油は本体の下の流路を通って計量室の入口ポートへ上がり、計量室を出た油は出口ポートから下の流路を通って右（出口）へ出ます。DN15 のねじ込み形で、本体の長さ 165 mm、配管の中心から底まで 45 mm、上ぶたの上面まで 65 mm（データシートの寸法表）。',
-    anchor: new THREE.Vector3(-30, -50, 40),
+      '配管につなぐ本体。上から見て丸い、背の低い胴の下寄りに、左右の接続ねじ（G 3/4）が短く出ています。左（入口）から入った油は本体の下の流路を通って計量室の入口ポートへ上がり、計量室を出た油は出口ポートから下の流路を通って右（出口）へ出ます。DN15 のねじ込み形で、ねじの端から端まで 165 mm、幅 105 mm（カタログの寸法表）。',
+    anchor: new THREE.Vector3(-30, G.bottomY + 10, 40),
     capColor: 0xd9b46a,
   });
   // 外側は赤のエナメル塗装（RAL 3013 トマトレッド、CONTOIL のカタログ VD 4-410 e の「Housing finish」）
-  const brass = new THREE.MeshStandardMaterial({ color: 0x8e1f12, roughness: 0.42, metalness: 0.05 });
+  const red = new THREE.MeshStandardMaterial({ color: 0x8e1f12, roughness: 0.42, metalness: 0.05 });
   // ねじの部分は塗らずに黄銅のまま
-  const brassDark = metal(0xc9a14e, 0.4, 0.85);
+  const brass = metal(0xc9a14e, 0.4, 0.85);
 
-  // 下の厚い部分（流路が通る）。配管の中心から底まで b = 45 mm
-  const upper = new THREE.CylinderGeometry(46, 44.5, 36, 96);
-  upper.translate(0, -22, 0);
-  p.add(upper, brass);
-  const bowl = new THREE.CylinderGeometry(44.5, 32, -4 - 36 - G.bottomY, 96);
-  bowl.translate(0, (G.bottomY + -40) / 2, 0);
-  p.add(bowl, brass);
+  const R = G.bodyR;
+  const b = G.bottomY;
+  // 胴の下の厚い部分（流路が通る）。底の角は丸める
+  const lower = new THREE.LatheGeometry(
+    [
+      [0, b],
+      [R - 12, b],
+      [R - 6, b + 1.2],
+      [R - 2.2, b + 4],
+      [R - 0.4, b + 8],
+      [R, b + 12],
+      [R, -4],
+      [0, -4],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    96,
+  );
+  p.add(lower, red);
   // 計量室が入る筒
-  p.add(ring(37, 46, -4, 27.5, 96), brass);
+  p.add(ring(37, R, -4, 27.5, 96), red);
   // 上のつば（上ぶたを留める）
-  p.add(ring(41, 49, 23.5, 10.5, 96), brass);
+  p.add(ring(41, R, 23.5, 10.5, 96), red);
+  // 胴とつばの境の細い段
+  p.add(ring(R - 0.5, R + 1.2, 21.5, 2, 96), red);
 
-  // 左右の配管接続（おねじ G 3/4、端から端まで L = 165 mm）
+  // 左右の接続: 胴から出る赤い首と、塗らない黄銅のおねじ G 3/4（端から端まで L = 165 mm）
+  const xNeck = 36;
+  const xThread = 62;
   for (const side of [-1, 1]) {
-    const pipe = ring(10.5, 13, 40, 42.5, 48);
-    pipe.rotateZ(-Math.PI / 2);
-    if (side < 0) pipe.rotateY(Math.PI);
-    pipe.translate(0, G.pipeY, 0);
-    p.add(pipe, brassDark);
+    p.add(alongX(ring(10.5, 17.5, xNeck, xThread - xNeck, 48), side), red);
+    // ねじの根もとの六角の当たり面
+    const hex = new THREE.CylinderGeometry(16, 16, 4, 6);
+    hex.rotateY(Math.PI / 6);
+    p.add(alongX(hex.translate(0, xThread + 2, 0), side), brass, { cap: false });
+    p.add(alongX(ring(10.5, 12.6, xThread + 4, G.pipeEnd - xThread - 4, 48), side), brass);
+    // ねじ山
+    for (let x = xThread + 5.2; x < G.pipeEnd - 1; x += 1.81) {
+      p.add(alongX(ring(12.5, 13.25, x, 0.9, 48), side), brass, { cap: false });
+    }
   }
   return p;
 }

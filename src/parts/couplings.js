@@ -28,8 +28,10 @@ export function createCouplings() {
     id: 'couplings',
     name: '接続継手（袋ナット・テールピース）',
     material: '黄銅',
-    role: '本体のおねじ（G 3/4）に袋ナットで締め付け、配管側はテールピースのおねじ（G 1/2）でつなぎます。継手まで含めた長さは 240 mm です（データシートの寸法 a、ガスケットを除く）。',
+    role: '本体のおねじ（G 3/4）に袋ナットで締め付け、配管側はテールピースのおねじ（G 1/2）でつなぎます。継手まで含めた長さは 240 mm です（データシートの寸法 a、ガスケットを除く）。製品の写真は継手なしの姿なので、はじめは隠しています。',
     explode: new THREE.Vector3(0, 0, 0),
+    // カタログの写真は継手なしの姿なので、はじめは隠しておく（部品の一覧で表示できる）
+    defaultMode: 'hidden',
     anchor: new THREE.Vector3(104, G.pipeY + 16, 0),
   });
   const brass = metal(0xc9a14e, 0.4, 0.85);

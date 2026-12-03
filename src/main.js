@@ -6,7 +6,7 @@ import { createSharedParts, SHARED_GROUPS } from './parts/index.js';
 import { VARIANTS } from './variants.js';
 import { clipPlane, clipState, setClipping } from './parts/common.js';
 import { createFluid } from './fluid.js';
-import { CYCLE_VOLUME_L, TAU } from './kinematics.js';
+import { CYCLE_VOLUME_L, TAU, G } from './kinematics.js';
 
 const isMobile = matchMedia('(max-width: 700px)').matches;
 
@@ -55,11 +55,11 @@ scene.add(sun);
   const g = new THREE.CircleGeometry(600, 64);
   g.rotateX(-Math.PI / 2);
   const floor = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: 0.25 }));
-  floor.position.y = -73;
+  floor.position.y = G.bottomY - 1;
   floor.receiveShadow = true;
   scene.add(floor);
   const grid = new THREE.PolarGridHelper(300, 12, 8, 64, 0x3a4a60, 0x2a3646);
-  grid.position.y = -72.9;
+  grid.position.y = G.bottomY - 0.9;
   scene.add(grid);
 }
 
@@ -86,6 +86,7 @@ function addLabel(p) {
 }
 
 const shared = createSharedParts();
+for (const p of shared) if (p.defaultMode) p.setMode(p.defaultMode);
 for (const p of shared) {
   model.add(p.root);
   addLabel(p);
@@ -145,7 +146,7 @@ $('btn-explode').addEventListener('click', () => setExplode(1));
 const CLIP_AXES = {
   z: { normal: new THREE.Vector3(0, 0, -1), min: -55, max: 55, def: 0 },
   x: { normal: new THREE.Vector3(-1, 0, 0), min: -125, max: 125, def: 0 },
-  y: { normal: new THREE.Vector3(0, -1, 0), min: -75, max: 65, def: 10 },
+  y: { normal: new THREE.Vector3(0, -1, 0), min: G.bottomY - 3, max: 65, def: 10 },
 };
 let clipAxis = 'z';
 const clipPos = $('clip-pos');
@@ -265,6 +266,8 @@ function setMode(p, m) {
   const r = rows.get(p);
   for (const [k, b] of Object.entries(r.btns)) b.classList.toggle('on', k === m);
 }
+// 「表示」に戻すときの状態。接続継手は写真の姿に合わせてはじめは隠す
+const baseMode = (p) => p.defaultMode ?? 'solid';
 const setModes = (fn) => parts.forEach((p) => setMode(p, fn(p)));
 $('btn-all-solid').addEventListener('click', () => setModes(() => 'solid'));
 $('btn-all-ghost').addEventListener('click', () => setModes(() => 'ghost'));
@@ -353,7 +356,7 @@ function useVariant(id) {
   byId = Object.fromEntries(parts.map((p) => [p.id, p]));
   if (selected && !parts.includes(selected)) select(null);
   buildPartList(set.list);
-  for (const p of parts) setMode(p, keep.get(p.id) ?? 'solid');
+  for (const p of parts) setMode(p, keep.get(p.id) ?? baseMode(p));
   for (const [vid, b] of variantButtons) b.classList.toggle('on', vid === v.id);
   $('mode-label').textContent = `CONTOIL ${v.name}（DN 15）・回転ピストン式 油用流量計`;
   const dl = $('variant-info');
@@ -460,26 +463,26 @@ const VIEWS = {
     if (comparing) setCompare(false);
     setExplode(0);
     setClip(false);
-    setModes(() => 'solid');
+    setModes(baseMode);
     flyTo([230, 160, 280], [25, -5, 0]);
   },
   top() {
     setExplode(0);
     setClip(false);
     const hide = new Set(['cover', 'coverScrews', 'driveMagnet', 'bigGasket', 'topLid', 'lidScrews']);
-    setModes((p) => (hide.has(p.id) || p.register ? 'hidden' : p.id === 'housing' ? 'ghost' : 'solid'));
+    setModes((p) => (hide.has(p.id) || p.register ? 'hidden' : p.id === 'housing' ? 'ghost' : baseMode(p)));
     flyTo([28, 175, 55], [28, 8, -4]);
   },
   section() {
     setExplode(0);
-    setModes(() => 'solid');
+    setModes(baseMode);
     setClipAxis('z');
     setClip(true);
     flyTo([100, 90, 250], [25, -2, 0]);
   },
   exploded() {
     setClip(false);
-    setModes(() => 'solid');
+    setModes(baseMode);
     setExplode(1);
     flyTo([460, 360, 600], [40, 140, 0]);
   },
@@ -487,7 +490,7 @@ const VIEWS = {
     setExplode(0);
     setClip(false);
     const ghost = new Set(['housing', 'chamber', 'cover', 'topLid', 'registerCase', 'bigGasket', 'smallGasket', 'lidScrews', 'coverScrews']);
-    setModes((p) => (ghost.has(p.id) ? 'ghost' : 'solid'));
+    setModes((p) => (ghost.has(p.id) ? 'ghost' : baseMode(p)));
     flyTo([160, 160, 220], [20, -5, 0]);
   },
   reset() {
