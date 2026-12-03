@@ -33,6 +33,12 @@ export function createRotary() {
     if (p.defaultMode) p.setMode(p.defaultMode);
     inner.add(p.root);
   }
+  // 部品の一覧（表示・透明・隠す）。外側は透かした状態から始める
+  for (const p of parts) {
+    p.shell = SHELLS.includes(p.id);
+    p.defaultMode = p.shell ? 'ghost' : p.defaultMode ?? 'solid';
+  }
+  const partList = parts;
   const pickables = [];
   const labels = [];
   for (const p of parts) {
@@ -49,16 +55,10 @@ export function createRotary() {
     group,
     pickables,
     labels,
-    parts: byId,
     show: { particles: true },
     q: { rps: 0, e: 0, read: 0 },
-    setShell(mode) {
-      for (const id of SHELLS) {
-        const p = byId[id];
-        if (!p) continue;
-        p.setMode(mode === 'solid' ? 'solid' : mode === 'hidden' && id !== 'chamber' ? 'hidden' : 'ghost');
-      }
-    },
+    parts: partList,
+    byId,
     update(dt, s) {
       const { flow, liquid, playing, speed } = s;
       const err = rotaryError(flow, liquid.nu);
@@ -78,6 +78,6 @@ export function createRotary() {
     },
     drawDisplay() {},
   };
-  api.setShell('ghost');
+  for (const p of partList) p.setMode(p.defaultMode);
   return api;
 }

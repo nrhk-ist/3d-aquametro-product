@@ -115,9 +115,31 @@
           <label class="check"><input type="checkbox" id="chk-scope" checked />センサーの信号のグラフ</label>
         </section>
 
+        <section data-for="rotary impeller coriolis">
+          <h2>部品</h2>
+          <p class="hint">部品ごとに 表示・透明・隠す を切り替えられます。名前を押すと説明が出ます。</p>
+          <div id="parts"></div>
+          <div class="row">
+            <button id="btn-all-solid">すべて表示</button>
+            <button id="btn-all-ghost">すべて透明</button>
+            <button id="btn-default">はじめの状態</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>断面</h2>
+          <label class="check"><input type="checkbox" id="chk-clip" />半分に切る（3 台まとめて）</label>
+          <div class="row seg" id="clip-axis">
+            <button data-axis="z" class="on">前後に</button>
+            <button data-axis="y">水平に</button>
+          </div>
+          <label class="slider">切る位置<input type="range" id="clip-pos" min="-50" max="50" value="0" /></label>
+          <p class="hint">コリオリ式は 2 本の管が前後に並んでいるので、切る位置を少し手前（右）にずらすと手前の管の中が見えます。流れに乗る粒は切らずに残します。</p>
+        </section>
+
         <section>
           <h2>表示</h2>
-          <label class="sel">外側のケース
+          <label class="sel">外側のケース（3 台まとめて）
             <select id="shell">
               <option value="ghost" selected>透かす</option>
               <option value="solid">表示</option>

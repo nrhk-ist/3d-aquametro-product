@@ -6,6 +6,7 @@ import { createRotary } from './rotary.js';
 import { createImpeller } from './impeller.js';
 import { createCoriolis, DT_PER_KGH } from './coriolis.js';
 import { LIQUIDS, TAU } from './liquids.js';
+import { clipPlane, setClipping } from '../parts/common.js';
 
 const isMobile = matchMedia('(max-width: 700px)').matches;
 const $ = (id) => document.getElementById(id);
@@ -214,6 +215,7 @@ function setFocus(f) {
   for (const el of document.querySelectorAll('[data-for]')) el.hidden = !el.dataset.for.split(' ').includes(f);
   history.replaceState(null, '', f === 'all' ? location.pathname : `#${f}`);
   renderMethod();
+  buildPartList();
   updateLabels();
   flyTo(f);
 }
@@ -269,7 +271,7 @@ const bind = (id, fn) => {
   fn(el.checked);
 };
 bind('chk-twist-only', (v) => (cor.st.twistOnly = v));
-bind('chk-tube-see', (v) => cor.setTubeSeeThrough(v));
+$('chk-tube-see').addEventListener('change', (e) => setPartMode(cor.byId.tubes, e.target.checked ? 'ghost' : 'solid'));
 bind('chk-arrows', (v) => (cor.show.arrows = v));
 bind('chk-twist-line', (v) => (cor.show.twistLine = v));
 bind('chk-scope', (v) => (scopeOn = v));
@@ -281,8 +283,91 @@ bind('chk-labels', (v) => {
   updateLabels();
 });
 $('shell').addEventListener('change', (e) => {
-  for (const m of Object.values(meters)) m.setShell(e.target.value);
+  for (const m of Object.values(meters)) for (const p of m.parts) if (p.shell) setPartMode(p, e.target.value);
 });
+
+// ------------------------------------------------------------------ 部品ごとの 表示・透明・隠す
+
+const MODES = [
+  ['solid', '表示'],
+  ['ghost', '透明'],
+  ['hidden', '隠す'],
+];
+const rows = new Map();
+function setPartMode(p, m) {
+  p.setMode(m);
+  const r = rows.get(p);
+  if (r) for (const [k, b] of Object.entries(r)) b.classList.toggle('on', k === m);
+  if (p === cor.byId.tubes) $('chk-tube-see').checked = m === 'ghost';
+}
+function showInfo(i) {
+  $('pi-name').textContent = i.name;
+  $('pi-mat').textContent = i.material ? `材質: ${i.material}` : '';
+  $('pi-role').textContent = i.role ?? '';
+  $('pi-est').hidden = !i.estimate;
+  $('part-info').hidden = false;
+}
+function buildPartList() {
+  const box = $('parts');
+  box.textContent = '';
+  rows.clear();
+  const m = meters[state.focus];
+  if (!m) return;
+  for (const p of m.parts) {
+    const row = document.createElement('div');
+    row.className = 'part-row';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.name;
+    if (p.estimate) {
+      const est = document.createElement('em');
+      est.className = 'est';
+      est.textContent = '推定';
+      name.appendChild(est);
+    }
+    const i = p.info ?? { name: p.name, material: p.material, role: p.role, estimate: p.estimate };
+    name.addEventListener('click', () => showInfo(i));
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    const btns = {};
+    for (const [k, label] of MODES) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.classList.toggle('on', p.mode === k);
+      b.addEventListener('click', () => setPartMode(p, k));
+      seg.appendChild(b);
+      btns[k] = b;
+    }
+    row.append(name, seg);
+    box.appendChild(row);
+    rows.set(p, btns);
+  }
+}
+const focusedParts = () => meters[state.focus]?.parts ?? [];
+$('btn-all-solid').addEventListener('click', () => focusedParts().forEach((p) => setPartMode(p, 'solid')));
+$('btn-all-ghost').addEventListener('click', () => focusedParts().forEach((p) => setPartMode(p, 'ghost')));
+$('btn-default').addEventListener('click', () => focusedParts().forEach((p) => setPartMode(p, p.defaultMode)));
+
+// ------------------------------------------------------------------ 断面
+
+let clipAxis = 'z';
+const NORMALS = { z: [0, 0, -1], y: [0, -1, 0] };
+function updateClip() {
+  const v = Number($('clip-pos').value);
+  clipPlane.normal.set(...NORMALS[clipAxis]);
+  clipPlane.constant = clipAxis === 'y' ? v * 2 : v;
+}
+$('chk-clip').addEventListener('change', (e) => {
+  setClipping(e.target.checked);
+  updateClip();
+});
+$('clip-pos').addEventListener('input', updateClip);
+for (const b of document.querySelectorAll('#clip-axis button'))
+  b.addEventListener('click', () => {
+    clipAxis = b.dataset.axis;
+    for (const x of document.querySelectorAll('#clip-axis button')) x.classList.toggle('on', x === b);
+    updateClip();
+  });
 
 // 部品をクリックすると説明
 const ray = new THREE.Raycaster();
@@ -296,12 +381,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const all = Object.values(meters).flatMap((m) => m.pickables.filter((o) => isShown(o)));
   const hit = ray.intersectObjects(all, false)[0];
   if (!hit) return ($('part-info').hidden = true);
-  const i = hit.object.userData.info;
-  $('pi-name').textContent = i.name;
-  $('pi-mat').textContent = i.material ? `材質: ${i.material}` : '';
-  $('pi-role').textContent = i.role ?? '';
-  $('pi-est').hidden = !i.estimate;
-  $('part-info').hidden = false;
+  showInfo(hit.object.userData.info);
 });
 $('part-info-close').addEventListener('click', () => ($('part-info').hidden = true));
 function isShown(o) {

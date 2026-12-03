@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TAU } from './liquids.js';
+import { createPartSet } from './partset.js';
 
 // コリオリ式 質量流量計（AOM-CM、DN 15 クラスの目安）
 //
@@ -55,7 +56,9 @@ export function createCoriolis() {
   group.name = 'coriolis';
   const pickables = [];
   const labels = [];
+  const ps = createPartSet();
   const info = (obj, i) => {
+    ps.add(obj, i);
     obj.traverse((o) => {
       if (o.isMesh) {
         o.userData.info = i;
@@ -83,7 +86,6 @@ export function createCoriolis() {
   }
 
   // ---------------------------------------------------------------- 配管・フランジ
-  const shellMats = [];
   const pipeMat = stainless();
   {
     const g = new THREE.Group();
@@ -111,6 +113,7 @@ export function createCoriolis() {
     }
     group.add(g);
     info(g, {
+      id: 'flanges',
       name: 'フランジ（DN 15）',
       material: 'ステンレス鋼（接液部 1.4571 / SS 316Ti）',
       role: '配管につなぐ口。面間（フランジの端から端まで）は 220 mm で、フランジは DIN EN 1092-1。入口と出口は配管の向きでどちらでも構いませんが、ここでは左を入口にしています。',
@@ -124,6 +127,7 @@ export function createCoriolis() {
     block.position.y = -2;
     group.add(block);
     info(block, {
+      id: 'block',
       name: '分流ブロック',
       material: 'ステンレス鋼',
       role: '入口から来た液体を 2 本の管に半分ずつ分け、出口側でまた 1 本にまとめます。管の根元をがっちり固定する「固定端」でもあり、管はここを支点にして振れます。',
@@ -133,8 +137,7 @@ export function createCoriolis() {
   }
 
   // ---------------------------------------------------------------- 測定管（2 本の輪）
-  const tubeMat = stainless({ color: 0xdfe3ea, roughness: 0.22 });
-  tubeMat.userData.base = { opacity: 1 };
+  const tubeMat = stainless({ color: 0xdfe3ea, roughness: 0.22, side: THREE.DoubleSide });
   const fluidMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.3, metalness: 0, transparent: true, opacity: 0.85 });
   const deformers = [];
   function deformable(geo, sg) {
@@ -157,10 +160,18 @@ export function createCoriolis() {
     const fg = new THREE.TubeGeometry(curve, 260, R_FLUID, 10, false);
     deformable(fg, sg);
     const fm = new THREE.Mesh(fg, fluidMat);
-    fm.visible = false;
     group.add(fm);
+    info(fm, {
+      id: 'fluid',
+      name: '管の中の液体',
+      role: '2 本の管に半分ずつ分かれて流れる液体。管を透明にすると見えます。液体が重い（密度が大きい）ほど、振動する質量が増えて振動数が下がります。',
+      anchor: new THREE.Vector3(-30, -40, sg * TUBE_Z),
+      label: false,
+    });
     tubes.push({ sg, curve, mesh: m, fluid: fm });
     info(m, {
+      id: 'tubes',
+      partName: '測定管（2 本）',
       name: sg > 0 ? '測定管（奥）' : '測定管（手前）',
       material: 'ステンレス鋼（1.4571 / SS 316Ti）、肉厚を厚くした精密管',
       role:
@@ -196,6 +207,7 @@ export function createCoriolis() {
     drive.add(mag, coil);
     for (const m of [mag, coil])
       info(m, {
+        id: 'drive',
         name: '駆動コイルと磁石',
         material: '銅線のコイル、永久磁石',
         role: '2 本の管の間（輪の底）にあって、電流で 2 本を周期的に引き寄せたり離したりし、管をその固有振動数で振動させ続けます（電磁式の駆動）。振動数は変換器（AOM-CMT45）が自動で合わせます。位置は推定です。',
@@ -219,6 +231,8 @@ export function createCoriolis() {
     pickups.push({ side, a, b, mat });
     for (const m of [a, b])
       info(m, {
+        id: 'pickups',
+        partName: 'センサー（入口側・出口側）',
         name: side < 0 ? '入口側センサー' : '出口側センサー',
         material: 'コイルと磁石（速度センサー）',
         role: `${side < 0 ? '入口' : '出口'}側の脚にある振れのセンサー。2 本の管がすれ違う速さを電圧として拾います。資料には「本体の中の 2 つのセンサーが振れを拾い、2 つの信号の時間差が質量流量に比例する」とあります。位置は推定です。`,
@@ -232,6 +246,7 @@ export function createCoriolis() {
     t.position.set(0, -18, 0);
     group.add(t);
     info(t, {
+      id: 'temp',
       name: '温度センサー',
       material: '測温抵抗体（種類は資料に記載なし）',
       role: '温度は出力する量の 1 つです。温度で管の硬さ（ばね）が変わり振動数や感度が変わるので、変換器はその補正にも使います（一般的なコリオリ式の考え方）。位置は推定です。',
@@ -241,8 +256,7 @@ export function createCoriolis() {
   }
 
   // ---------------------------------------------------------------- ケース（ハウジング）・変換器
-  const shellMat = stainless({ color: 0xd3d8df, roughness: 0.38, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
-  shellMats.push(shellMat);
+  const shellMat = stainless({ color: 0xd3d8df, roughness: 0.38, side: THREE.DoubleSide });
   const shell = new THREE.Group();
   {
     const pts = [
@@ -272,6 +286,9 @@ export function createCoriolis() {
   }
   group.add(shell);
   info(shell, {
+    id: 'shell',
+    shell: true,
+    defaultMode: 'ghost',
     name: 'ケース',
     material: 'ステンレス鋼 SS 304',
     role: '管とセンサーを包む密閉のケース（保護等級 IP66）。中で管だけが振動しています。外から見ても何も動いていないように見えるのがコリオリ式の特徴です（資料: 摩耗する動く部品がない）。形は寸法表の大きさに合わせた推定です。',
@@ -304,6 +321,7 @@ export function createCoriolis() {
   }
   group.add(tx);
   info(tx, {
+    id: 'transmitter',
     name: '変換器 AOM-CMT45（表示付き）',
     material: 'アルミのケース、カラー液晶（バックライト付き、オプション）',
     role:
@@ -365,28 +383,15 @@ export function createCoriolis() {
     group,
     pickables,
     labels,
-    show: { particles: true, arrows: true, twistLine: true, fluid: false },
+    show: { particles: true, arrows: true, twistLine: true },
     slow: 1 / 125,
     ampScale: 7,
     twistScale: 1,
     st,
     // 物理量（毎フレーム更新）
     q: { f: 95, rho: 998, qm: 0, dt: 0, qv: 0 },
-    setShell(mode) {
-      shell.visible = mode !== 'hidden';
-      shellMat.opacity = mode === 'solid' ? 1 : 0.13;
-      shellMat.transparent = mode !== 'solid';
-      shellMat.depthWrite = mode === 'solid';
-      shellMat.needsUpdate = true;
-    },
-    setTubeSeeThrough(on) {
-      api.show.fluid = on;
-      tubeMat.transparent = on;
-      tubeMat.opacity = on ? 0.28 : 1;
-      tubeMat.depthWrite = !on;
-      tubeMat.needsUpdate = true;
-      for (const t of tubes) t.fluid.visible = on;
-    },
+    parts: ps.list,
+    byId: ps.byId,
     setLiquidColor(c) {
       fluidMat.color.setHex(c);
     },
@@ -491,7 +496,7 @@ export function createCoriolis() {
       dispTex.needsUpdate = true;
     },
   };
-  api.setShell('ghost');
+  for (const p of ps.list) p.setMode(p.defaultMode);
   api.drawDisplay();
   return api;
 }

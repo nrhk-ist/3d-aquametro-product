@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TAU } from './liquids.js';
+import { createPartSet } from './partset.js';
 
 // 羽根車式（DOMINO AMD / PMD、DN 25 の目安）
 //
@@ -51,7 +52,9 @@ export function createImpeller() {
   group.name = 'impeller';
   const pickables = [];
   const labels = [];
+  const ps = createPartSet();
   const info = (obj, i) => {
+    ps.add(obj, i);
     obj.traverse((o) => {
       if (o.isMesh) {
         o.userData.info = i;
@@ -63,7 +66,7 @@ export function createImpeller() {
   };
 
   // ---------------------------------------------------------------- 本体（外側）
-  const shellMat = steel({ transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
+  const shellMat = steel({ side: THREE.DoubleSide });
   const shell = new THREE.Group();
   {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(R_BODY, R_BODY, 72, 64, 1, true), shellMat);
@@ -85,7 +88,7 @@ export function createImpeller() {
   }
   group.add(shell);
   info(shell, {
-    name: '本体（ハウジング）',
+    id: 'housing', shell: true, defaultMode: 'ghost', name: '本体（ハウジング）',
     material: 'ステンレス鋼（CrNiMo）。水用の PMD は黄銅',
     role: '入口から来た液体は、計量カップの下半分の周りを回ってから、カップの穴から噴流になって中へ入ります。面間は AMD DN 25 で 165 mm。下の通り道と上の通り道は仕切りで分かれています（中の形は推定）。',
     anchor: new THREE.Vector3(0, -60, 50),
@@ -96,7 +99,7 @@ export function createImpeller() {
     const m = new THREE.Mesh(band(R_CUP_OUT, R_BODY - 0.5, -9, 3), steel({ color: 0xaab1ba }));
     group.add(m);
     info(m, {
-      name: '仕切り',
+      id: 'partition', name: '仕切り',
       material: 'ステンレス鋼',
       role: '計量カップの外側の通り道を、入口側（下）と出口側（上）に分けます。液体は必ずカップの中を通り、羽根車を回してから出口へ向かいます。',
       anchor: new THREE.Vector3(-R_BODY, -8, 0),
@@ -105,11 +108,9 @@ export function createImpeller() {
   }
 
   // ---------------------------------------------------------------- 計量カップ（噴流の穴）
-  let cupMat;
   {
     const g = new THREE.Group();
     const mat = steel({ color: 0x8fa0b2, roughness: 0.4 });
-    cupMat = mat;
     const add = (geo) => g.add(new THREE.Mesh(geo, mat));
     add(band(R_CUP_IN, R_CUP_OUT, -36, 6));
     add(band(R_CUP_IN, R_CUP_OUT, -18, 20));
@@ -123,7 +124,7 @@ export function createImpeller() {
     }
     group.add(g);
     info(g, {
-      name: '計量カップ（噴流の穴）',
+      id: 'cup', shell: true, defaultMode: 'ghost', name: '計量カップ（噴流の穴）',
       material: 'ステンレス鋼（CrNiMo）',
       role: '下の段の穴（入口）から、液体が斜めの噴流になって羽根車に当たります。噴流が複数あるので「マルチジェット」。羽根車を回した液体は上の段の穴から出ていきます。穴が周りに均等にあるので、羽根車に力が片寄らずにかかります。穴の数と形は推定です。',
       anchor: new THREE.Vector3(R_CUP_OUT, -30, 20),
@@ -153,7 +154,7 @@ export function createImpeller() {
   }
   group.add(wheel);
   info(wheel, {
-    name: '羽根車',
+    id: 'wheel', name: '羽根車',
     material: '軸受は PTFE（90 °C まで）かグラファイト（180 °C まで）。羽根車の材質は資料に記載なし',
     role: '噴流に押されて回る羽根車。回る速さが流れの速さ（＝流量）にほぼ比例するので、回った数を数えれば流量が分かります（速度で測る方式）。ただし液体が羽根の間をすり抜けたり、軸受の摩擦があったりするので、少ない流量や粘い液体では少なめに数えます。羽根の枚数と形は推定です。',
     anchor: new THREE.Vector3(0, 12, 26),
@@ -179,7 +180,7 @@ export function createImpeller() {
   }
   group.add(magnet);
   info(magnet, {
-    name: '駆動マグネット',
+    id: 'magnet', name: '駆動マグネット',
     material: '永久磁石',
     role: '羽根車の軸の上の磁石。計量室の密閉したふたごしに、表示部の従動マグネットを回します（資料: 信号は密閉したふたごしに磁気で伝える）。回転ピストン式の CONTOIL と同じしくみです。',
     anchor: new THREE.Vector3(14, 22, 0),
@@ -188,7 +189,7 @@ export function createImpeller() {
     const lid = new THREE.Mesh(band(0, R_BODY, 24, 6), steel());
     group.add(lid);
     info(lid, {
-      name: '密閉ぶた',
+      id: 'lid', name: '密閉ぶた',
       material: 'ステンレス鋼（非磁性）',
       role: '液体の入っている計量部と、乾いた表示部を分けるふた。磁力だけが通り抜けます。',
       anchor: new THREE.Vector3(-R_BODY, 28, 0),
@@ -200,15 +201,12 @@ export function createImpeller() {
   const regTex = new THREE.CanvasTexture(regCanvas);
   regTex.colorSpace = THREE.SRGBColorSpace;
   const register = new THREE.Group();
-  const regMats = [];
   {
     const black = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.55 });
-    regMats.push(black);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(46, 48, 26, 56), black);
     body.position.y = 43;
     register.add(body);
     const faceMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 });
-    regMats.push(faceMat);
     const face = new THREE.Mesh(new THREE.CircleGeometry(42, 56), faceMat);
     face.rotation.x = -Math.PI / 2;
     face.position.y = 56.2;
@@ -227,7 +225,7 @@ export function createImpeller() {
   }
   group.add(register);
   info(register, {
-    name: '積算計（ローラー式）',
+    id: 'register', shell: true, defaultMode: 'ghost', name: '積算計（ローラー式）',
     material: '樹脂のケース、数字ローラー',
     role: '従動マグネットの回転を歯車で減らし、数字ローラーで積算量を出します（RW）。リードスイッチ（RV）や誘導式パルサー（IN / INA）で離れた所へ信号を出す形もあります。表示部は 360° 回せます。',
     anchor: new THREE.Vector3(0, 70, 0),
@@ -291,23 +289,8 @@ export function createImpeller() {
     show: { particles: true },
     angle: 0,
     q: { e: 0, stopped: false, rps: 0, read: 0, total: 0 },
-    setShell(mode) {
-      shell.visible = mode !== 'hidden';
-      shellMat.opacity = mode === 'solid' ? 1 : 0.13;
-      shellMat.transparent = mode !== 'solid';
-      shellMat.depthWrite = mode === 'solid';
-      shellMat.needsUpdate = true;
-      register.visible = mode !== 'hidden';
-      // 透かすときは、計量カップと表示部も薄くして羽根車を見せる
-      const see = (m, o) => {
-        m.transparent = mode !== 'solid';
-        m.opacity = mode === 'solid' ? 1 : o;
-        m.depthWrite = mode === 'solid';
-        m.needsUpdate = true;
-      };
-      see(cupMat, 0.2);
-      for (const m of regMats) see(m, 0.14);
-    },
+    parts: ps.list,
+    byId: ps.byId,
     update(dt, s) {
       const { flow, liquid, playing, speed } = s;
       const err = impellerError(flow, liquid.nu);
@@ -355,7 +338,7 @@ export function createImpeller() {
       regTex.needsUpdate = true;
     },
   };
-  api.setShell('ghost');
+  for (const p of ps.list) p.setMode(p.defaultMode);
   api.drawDisplay();
   return api;
 }
