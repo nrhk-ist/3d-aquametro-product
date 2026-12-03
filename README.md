@@ -98,3 +98,23 @@ npm run build  # dist/ に出力
 ## 公開
 
 `main` に push すると、GitHub Actions（`.github/workflows/deploy.yml`）でビルドして GitHub Pages に公開します。リポジトリの Settings → Pages で Source を「GitHub Actions」にしておく必要があります。PR ではビルドできることだけを確認します（`.github/workflows/check.yml`）。
+
+## 測定方式くらべ（`compare.html`）
+
+公開ページ: https://nrhk-ist.github.io/3d-aquametro-product/compare.html
+
+同じ配管に 3 つの方式の流量計を直列に並べ、同じ流れを測ったときの「何が動くか」「読みがどう違うか」を比べるページです。`#rotary` `#impeller` `#coriolis` で各方式に寄った状態で開けます。
+
+- **回転ピストン式**（CONTOIL VZO 15 / DOMINO ARD）: CONTOIL のページと同じ部品モジュール（`src/parts/`）と流れの表示（`src/fluid.js`）をそのまま使う
+- **羽根車式**（DOMINO AMD / PMD、DN 25）: 計量カップの穴からの噴流で羽根車が回る。少ない流量・粘い液体で読みが少なめになる様子を、推定の誤差曲線で表示
+- **コリオリ式**（AOM-CM、DN 15 クラス）: 2 本の管が逆向きに振動し、流れがあるとコリオリ力で入口側と出口側の振れる時刻がずれる（ねじれ）。振れ・ねじれの誇張、ねじれの成分だけの表示、コリオリ力の矢印、センサーどうしを結ぶ線、2 つのセンサーの信号のグラフ（時間差）、密度を変えると振動数が変わる様子を見られる
+
+| ファイル | 内容 |
+| --- | --- |
+| `src/compare/main.js` | 画面・操作・カメラ・読みの表・センサーの信号のグラフ |
+| `src/compare/rotary.js` | 回転ピストン式（CONTOIL の部品を流用） |
+| `src/compare/impeller.js` | 羽根車式 |
+| `src/compare/coriolis.js` | コリオリ式（管の変形・粒・矢印・変換器の表示） |
+| `src/compare/liquids.js` | 液体（MGO・HFO・水）の粘度と密度 |
+
+出典は Aquametro Oil & Marine の公開資料（DOMINO 5200e / 5205def、AOM-CM 7800e / 7825e / 7826e）。羽根車式の中の形、コリオリ式の管の形とセンサーの位置は資料に図がないため推定で、画面では「推定」と表示します。振動数・時間差・誤差の数値は原理を見せるための目安です。

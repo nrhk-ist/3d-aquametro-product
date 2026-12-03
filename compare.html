@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>流量計の測定方式くらべ 3D</title>
+    <meta name="description" content="回転ピストン式（CONTOIL・DOMINO ARD）、羽根車式（DOMINO AMD・PMD）、コリオリ式（AOM-CM）の流量計を同じ配管に並べ、何が回る・振れるから流量が測れるのかを 3D で比べられます。" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/compare/compare.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <header id="title">
+      <h1>流量計の測定方式くらべ 3D</h1>
+      <p>何が回る・振れるから流量が分かるのか</p>
+    </header>
+
+    <div id="readout">
+      <div class="hd"><span>流している量</span><b id="ro-flow">-</b></div>
+      <div><span>液体</span><b id="ro-liq">-</b></div>
+      <table>
+        <thead><tr><th>流量計の読み</th><th></th><th>誤差の目安</th></tr></thead>
+        <tbody>
+          <tr class="rotary"><td>回転ピストン式</td><td id="ro-rotary">-</td><td id="ro-rotary-e">-</td></tr>
+          <tr class="impeller"><td>羽根車式</td><td id="ro-imp">-</td><td id="ro-imp-e">-</td></tr>
+          <tr class="coriolis"><td rowspan="2">コリオリ式</td><td id="ro-cor">-</td><td>±0.2 %</td></tr>
+          <tr class="coriolis"><td id="ro-cor-v">-</td><td class="muted">体積に換算</td></tr>
+        </tbody>
+      </table>
+      <div data-for="rotary"><span>ピストンの回転（実際）</span><b id="ro-rps">-</b></div>
+      <div data-for="impeller"><span>羽根車の回転（実際）</span><b id="ro-imp-rps">-</b></div>
+      <div data-for="coriolis all"><span>管の振動数（実際の目安）</span><b id="ro-freq">-</b></div>
+      <div data-for="coriolis"><span>振動数から求めた密度</span><b id="ro-rho">-</b></div>
+      <div data-for="coriolis"><span>入口側と出口側の時間差</span><b id="ro-dt">-</b></div>
+      <p class="muted small">誤差は原理を見せるための推定の目安です（資料の精度の範囲に合わせています）。</p>
+    </div>
+
+    <div id="scope-box" hidden>
+      <div class="scope-hd">
+        <span><i style="background: #4d9bff"></i>入口側センサー</span>
+        <span><i style="background: #ff8a3a"></i>出口側センサー</span>
+      </div>
+      <canvas id="scope"></canvas>
+      <p id="scope-dt" class="small"></p>
+      <p class="small muted">流れがないと 2 本の波は重なります。流れると入口側が先、出口側が後になり、そのずれ（時間差）が質量流量に比例します。画面のずれは誇張しています。</p>
+    </div>
+
+    <div id="part-info" hidden>
+      <button id="part-info-close" aria-label="閉じる">×</button>
+      <h3 id="pi-name"></h3>
+      <p class="pi-mat" id="pi-mat"></p>
+      <p id="pi-role"></p>
+      <p class="est-note" id="pi-est" hidden>この部品の形と位置は、資料に図や説明がないため推定で描いています。</p>
+    </div>
+
+    <aside id="panel" class="open">
+      <button id="panel-toggle" aria-label="メニューを開閉">≡ メニュー</button>
+      <div class="panel-body">
+        <section>
+          <h2>方式</h2>
+          <div class="grid focus" id="focus">
+            <button data-focus="all" class="wide">3 台を並べて比べる</button>
+            <button data-focus="rotary">回転ピストン式</button>
+            <button data-focus="impeller">羽根車式</button>
+            <button data-focus="coriolis">コリオリ式</button>
+          </div>
+          <p class="hint" id="focus-note"></p>
+          <div id="method-info"></div>
+        </section>
+
+        <section>
+          <h2>流れ</h2>
+          <label class="slider">流量 <b id="flow-label">300 L/h</b><input type="range" id="flow" min="0" max="600" step="10" value="300" /></label>
+          <label class="sel">液体 <select id="liquid"></select></label>
+          <p class="hint warn" id="nu-warn" hidden>羽根車式（AMD / PMD）は資料では主に 4 cSt までの液体向けです。粘い液体では読みが少なめになります。</p>
+          <div class="row">
+            <button id="btn-play" class="primary">一時停止</button>
+            <button id="btn-stop-flow">流れを止める / 戻す</button>
+          </div>
+          <label class="sel">回る部品の画面の速さ
+            <select id="speed">
+              <option value="0.02">実際の 1/50</option>
+              <option value="0.05" selected>実際の 1/20</option>
+              <option value="0.1">実際の 1/10</option>
+              <option value="0.25">実際の 1/4</option>
+              <option value="1">実際の速さ</option>
+            </select>
+          </label>
+        </section>
+
+        <section data-for="coriolis all">
+          <h2>コリオリ式の見せ方</h2>
+          <div class="grid" data-for="coriolis">
+            <button data-view="coriolis">斜めから</button>
+            <button data-view="c-side">横から（振れ）</button>
+            <button data-view="c-bottom">下から（ねじれ）</button>
+            <button data-view="c-front">正面から</button>
+          </div>
+          <label class="slider">振れの大きさ（誇張）<input type="range" id="amp" min="0" max="14" step="0.5" value="7" /></label>
+          <label class="slider">ねじれの大きさ（誇張）<input type="range" id="twist" min="0" max="3" step="0.1" value="1" /></label>
+          <label class="sel">振動の画面の速さ
+            <select id="slow">
+              <option value="0.016">実際の 1/60</option>
+              <option value="0.008" selected>実際の 1/125</option>
+              <option value="0.004">実際の 1/250</option>
+            </select>
+          </label>
+          <label class="slider">管の中の液体の密度 <b id="rho-label">-</b><input type="range" id="rho" min="0" max="1200" step="10" value="830" /></label>
+          <p class="hint">密度を下げる（0 = 空の管）と振動が速くなります。変換器はこの振動数から密度を求めます。</p>
+          <label class="check"><input type="checkbox" id="chk-twist-only" />ねじれの成分だけ見る（3 倍に強調）</label>
+          <label class="check"><input type="checkbox" id="chk-arrows" checked />コリオリ力の矢印</label>
+          <label class="check"><input type="checkbox" id="chk-twist-line" checked />ねじれを見る線（センサーどうしを結ぶ）</label>
+          <label class="check"><input type="checkbox" id="chk-tube-see" />管を透かして中の液体を見る</label>
+          <label class="check"><input type="checkbox" id="chk-scope" checked />センサーの信号のグラフ</label>
+        </section>
+
+        <section>
+          <h2>表示</h2>
+          <label class="sel">外側のケース
+            <select id="shell">
+              <option value="ghost" selected>透かす</option>
+              <option value="solid">表示</option>
+              <option value="hidden">隠す</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="chk-particles" checked />流れに乗る粒</label>
+          <label class="check"><input type="checkbox" id="chk-labels" />部品の名前（方式を選んだとき）</label>
+          <p class="hint">ドラッグで回転、右ドラッグ（2本指）で移動、ホイール（ピンチ）でズーム。部品をクリックすると説明が出ます。</p>
+        </section>
+
+        <section data-for="coriolis all">
+          <h2>コリオリ式で流量が分かるしくみ</h2>
+          <ol class="howto">
+            <li>液体は分流ブロックで 2 本の管に分かれます。2 本の管は根元を固定され、底の<b>駆動コイル</b>で互いに逆向きに（音叉のように）振動させられています。</li>
+            <li>振れている管の中を液体が流れると、液体は<b>コリオリ力</b>を管に返します。根元から離れていく入口側の脚と、根元へ戻ってくる出口側の脚とで、力の向きが<b>逆</b>になります（黄色の矢印）。</li>
+            <li>そのため管は振動しながらわずかに<b>ねじれ</b>、入口側の脚が先に、出口側の脚が後に振れます（緑の線が傾く）。流れがなければねじれはありません。</li>
+            <li>入口側と出口側の<b>センサー</b>が振れを拾い、変換器が 2 つの信号の<b>時間差</b>を測ります。時間差は流れた<b>質量</b>に比例します（体積ではなく質量なのは、コリオリ力が流れる質量 × 速さで決まるから）。</li>
+            <li>管の振動数は、中の液体が重いほど下がります。振動数から<b>密度</b>が分かり、質量 ÷ 密度で<b>体積流量</b>も出せます。</li>
+          </ol>
+        </section>
+
+        <section>
+          <h2>方式の比較</h2>
+          <div class="table-wrap">
+            <table class="cmp">
+              <thead><tr><th></th><th>回転ピストン式</th><th>羽根車式</th><th>コリオリ式</th></tr></thead>
+              <tbody>
+                <tr><th>製品の例</th><td>CONTOIL、DOMINO ARD</td><td>DOMINO AMD・PMD</td><td>AOM-CM</td></tr>
+                <tr><th>動くもの</th><td>ピストンが回る</td><td>羽根車が回る</td><td>管が振動する（回る部品なし）</td></tr>
+                <tr><th>測るもの</th><td>体積</td><td>流れの速さ → 体積</td><td>質量・密度・温度</td></tr>
+                <tr><th>精度（資料）</th><td>±0.5〜1 %</td><td>±2 %（少流量 ±5 %）</td><td>0.20 %</td></tr>
+                <tr><th>粘い液体</th><td>得意</td><td>苦手（主に 4 cSt まで）</td><td>測れる</td></tr>
+                <tr><th>流量の範囲（資料）</th><td>ARD 30〜30,000 L/h</td><td>AMD 140〜12,000 L/h</td><td>300〜540,000 kg/h（定格）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <footer id="credits">
+          <p><a href="./">← CONTOIL の詳しい 3D（分解・断面・機種の切り替え）</a></p>
+          <p>
+            参考（Aquametro Oil &amp; Marine の公開資料）:
+            <a href="https://www.aquametro-oil-marine.com/en/about-aquametro/downloads.html" target="_blank" rel="noopener">ダウンロード</a> の
+            DOMINO データシート（5200e）・取扱説明書（5205def）、AOM-CM データシート（7800e）・取扱説明書（7825e / 7826e）、CONTOIL データシート。
+          </p>
+          <p>
+            外形の大きさは寸法表（AOM-CM: 面間 220 mm、DOMINO AMD DN 25: 面間 165 mm）を目安にしています。羽根車式の計量カップと羽根車、コリオリ式の管の形・センサーの位置は資料に図がないため推定です。振動数・時間差・誤差の数値は原理を見せるための目安で、メーカーの値ではありません。メーカーの図面・公式の 3D データではありません。
+          </p>
+        </footer>
+      </div>
+    </aside>
+
+    <script type="module" src="./src/compare/main.js"></script>
+  </body>
+</html>

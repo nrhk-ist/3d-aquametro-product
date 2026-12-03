@@ -533,3 +533,16 @@ button.active,
 #btn-compare.on {
   background: var(--accent);
 }
+
+/* ほかのページへのリンク */
+.btn-link {
+  display: block;
+  flex: 1;
+  text-align: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-size: 13px;
+}

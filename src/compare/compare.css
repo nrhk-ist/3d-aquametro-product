@@ -1,0 +1,252 @@
+/* 方式くらべのページだけで使う見た目 */
+
+#readout {
+  width: 320px;
+  min-width: 0;
+}
+
+#readout td,
+#readout th {
+  white-space: nowrap;
+}
+
+#readout table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+#readout th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+#readout td {
+  padding: 1px 6px 1px 0;
+}
+
+#readout td:nth-child(2),
+#readout td:nth-child(3) {
+  text-align: right;
+  font-weight: 600;
+}
+
+#readout tr.rotary td:first-child {
+  border-left: 3px solid #e2483d;
+  padding-left: 6px;
+}
+#readout tr.impeller td:first-child {
+  border-left: 3px solid #8fa0b2;
+  padding-left: 6px;
+}
+#readout tr.coriolis td[rowspan] {
+  border-left: 3px solid #7dffb0;
+  padding-left: 6px;
+}
+
+#readout .bad {
+  color: #ffb14d;
+}
+
+#readout .hd {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 3px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 11px;
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#scope-box {
+  position: fixed;
+  left: 344px;
+  bottom: 12px;
+  width: 340px;
+  padding: 8px 12px 10px;
+  background: var(--panel);
+  border-radius: 10px;
+  z-index: 5;
+  font-size: 12px;
+}
+
+#scope {
+  display: block;
+  width: 100%;
+  height: 110px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 6px;
+  margin-top: 4px;
+}
+
+.scope-hd {
+  display: flex;
+  gap: 14px;
+}
+
+.scope-hd i {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  margin-right: 5px;
+  vertical-align: 3px;
+}
+
+#scope-dt {
+  color: #7dffb0;
+  font-weight: 600;
+}
+
+.focus .wide {
+  grid-column: 1 / -1;
+}
+
+.focus button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mcard {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid var(--line);
+  font-size: 12px;
+}
+
+.mcard.rotary {
+  border-left-color: #e2483d;
+}
+.mcard.impeller {
+  border-left-color: #8fa0b2;
+}
+.mcard.coriolis {
+  border-left-color: #7dffb0;
+}
+
+.mcard h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.mcard dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 5.4em 1fr;
+  gap: 3px 8px;
+  line-height: 1.5;
+}
+
+.mcard dt {
+  color: var(--muted);
+}
+
+.mcard dd {
+  margin: 0;
+}
+
+.warn {
+  color: #ffb14d;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table.cmp {
+  border-collapse: collapse;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+table.cmp th,
+table.cmp td {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 4px;
+  vertical-align: top;
+  text-align: left;
+}
+
+table.cmp tbody th {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.meter-title {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(16, 28, 48, 0.85);
+  border: 1px solid var(--line);
+  text-align: center;
+  line-height: 1.3;
+}
+
+.meter-title b {
+  display: block;
+  font-size: 14px;
+}
+
+.meter-title span {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 1100px) {
+  #scope-box {
+    left: 12px;
+    bottom: auto;
+    top: 70px;
+    width: 300px;
+  }
+}
+
+@media (max-width: 700px) {
+  #readout {
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+  }
+  #readout .small,
+  #readout [data-for] {
+    display: none;
+  }
+  #scope-box {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    bottom: 60px;
+    padding: 6px 10px;
+  }
+  #panel.open ~ #scope-box,
+  #scope-box:has(~ #panel.open) {
+    display: none;
+  }
+  #scope-box .small.muted {
+    display: none;
+  }
+  #scope {
+    height: 70px;
+  }
+  .meter-title b {
+    font-size: 12px;
+  }
+  .meter-title span {
+    display: none;
+  }
+}
