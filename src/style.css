@@ -522,3 +522,14 @@ button.active,
 .est-note {
   color: #ffd38a !important;
 }
+
+.label.tag {
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(29, 79, 163, 0.92);
+  padding: 4px 10px;
+}
+
+#btn-compare.on {
+  background: var(--accent);
+}

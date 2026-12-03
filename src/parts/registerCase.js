@@ -123,7 +123,7 @@ export function createRegisterCase({
     ctx.font = '64px Arial, sans-serif';
     ctx.fillText(model, w / 2, 200);
   });
-  const lg = new THREE.PlaneGeometry(36, 9);
+  const lg = new THREE.PlaneGeometry(48, 12);
   lg.rotateX(-Math.PI / 2);
   lg.translate(0, win === 'none' ? 61.82 : 58.52, win === 'lcd' ? 27 : win === 'none' ? 0 : -24);
   p.add(lg, new THREE.MeshStandardMaterial({ map: label, roughness: 0.7 }), { cap: false });

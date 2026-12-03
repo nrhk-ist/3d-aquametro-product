@@ -268,6 +268,7 @@ function setMode(p, m) {
 const setModes = (fn) => parts.forEach((p) => setMode(p, fn(p)));
 $('btn-all-solid').addEventListener('click', () => setModes(() => 'solid'));
 $('btn-all-ghost').addEventListener('click', () => setModes(() => 'ghost'));
+$('btn-compare').addEventListener('click', () => setCompare(!comparing));
 
 // ------------------------------------------------------------------ 機種
 
@@ -275,9 +276,70 @@ const variantButtons = new Map();
 for (const v of VARIANTS) {
   const b = document.createElement('button');
   b.textContent = v.name;
-  b.addEventListener('click', () => useVariant(v.id));
+  b.addEventListener('click', () => {
+    if (comparing) setCompare(false);
+    useVariant(v.id);
+    showChanged();
+  });
   $('variants').appendChild(b);
   variantButtons.set(v.id, b);
+}
+
+// 切り替えたときに、機種で変わる部品（表示部）へ寄って、ケースを透かして光らせる
+let flashUntil = 0;
+function showChanged() {
+  setExplode(0);
+  setClip(false);
+  for (const p of parts) if (p.register) setMode(p, p.id === 'registerCase' ? 'ghost' : 'solid');
+  if (byId.topLid) setMode(byId.topLid, 'ghost');
+  flashUntil = performance.now() + 1800;
+  flyTo([110, 150, 190], [10, 40, 0]);
+}
+
+// 全機種の表示部を並べて比べる
+let comparing = false;
+const tags = new Map();
+function setCompare(on) {
+  comparing = on;
+  $('btn-compare').textContent = on ? '並べるのをやめる' : '全機種の表示部を並べて比べる';
+  $('btn-compare').classList.toggle('on', on);
+  select(null);
+  setExplode(0);
+  setClip(false);
+  for (const p of shared) p.root.visible = on ? false : p.mode !== 'hidden';
+  fluid.group.visible = !on;
+  VARIANTS.forEach((v, i) => {
+    const set = registerPartsOf(v);
+    if (!tags.has(v.id)) {
+      const div = document.createElement('div');
+      div.className = 'label tag';
+      div.textContent = v.name;
+      div.addEventListener('click', () => {
+        setCompare(false);
+        useVariant(v.id);
+        showChanged();
+      });
+      const obj = new CSS2DObject(div);
+      obj.position.set(0, 82, 0);
+      set.group.add(obj);
+      tags.set(v.id, obj);
+    }
+    const tag = tags.get(v.id);
+    tag.visible = on;
+    if (on) {
+      set.group.visible = true;
+      set.group.position.set(((i % 4) - 1.5) * 128, 0, (Math.floor(i / 4) - 0.5) * 150);
+      for (const p of set.list) p.setMode(p.id === 'registerCase' ? 'ghost' : 'solid');
+    } else {
+      set.group.position.set(0, 0, 0);
+      set.group.visible = variant && v.id === variant.id;
+    }
+  });
+  if (on) flyTo([75, 420, 470], [75, 15, 10]);
+  else if (variant) {
+    useVariant(variant.id);
+    VIEWS.overview();
+  }
 }
 
 function useVariant(id) {
@@ -395,6 +457,7 @@ function focusOn(p) {
 
 const VIEWS = {
   overview() {
+    if (comparing) setCompare(false);
     setExplode(0);
     setClip(false);
     setModes(() => 'solid');
@@ -436,7 +499,11 @@ const VIEWS = {
     setPlaying(true);
   },
 };
-for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => VIEWS[b.dataset.view]());
+for (const b of document.querySelectorAll('[data-view]'))
+  b.addEventListener('click', () => {
+    if (comparing) setCompare(false);
+    VIEWS[b.dataset.view]();
+  });
 
 camera.position.set(230, 160, 280);
 controls.target.set(25, -5, 0);
@@ -471,6 +538,14 @@ function frame(time) {
     p.setExplode(state.explode);
     p.update(state);
   }
+  if (comparing) for (const { list } of variantSets.values()) for (const p of list) if (!parts.includes(p)) p.update(state);
+  // 切り替えた直後は、変わった部品を点滅させる
+  if (flashUntil) {
+    const now = performance.now();
+    const on = now < flashUntil && Math.floor((flashUntil - now) / 300) % 2 === 0;
+    for (const p of parts) if (p.register && p !== selected) p.setHighlight(on);
+    if (now >= flashUntil) flashUntil = 0;
+  }
   fluid.update(state.theta, byId.chamber.root.position, state.explode);
 
   if (tween.t < 1) {
@@ -500,4 +575,4 @@ addEventListener('resize', () => {
 });
 
 // 確認用
-window.__contoil = { state, get parts() { return byId; }, VIEWS, setClipAxis, setClip, setMode, select, useVariant };
+window.__contoil = { setCompare, showChanged, state, get parts() { return byId; }, VIEWS, setClipAxis, setClip, setMode, select, useVariant };
