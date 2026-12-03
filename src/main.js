@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createParts, GROUPS } from './parts/index.js';
+import { createSharedParts, SHARED_GROUPS } from './parts/index.js';
+import { VARIANTS } from './variants.js';
 import { clipPlane, clipState, setClipping } from './parts/common.js';
 import { createFluid } from './fluid.js';
 import { CYCLE_VOLUME_L, TAU } from './kinematics.js';
@@ -54,37 +55,60 @@ scene.add(sun);
   const g = new THREE.CircleGeometry(600, 64);
   g.rotateX(-Math.PI / 2);
   const floor = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: 0.25 }));
-  floor.position.y = -60;
+  floor.position.y = -73;
   floor.receiveShadow = true;
   scene.add(floor);
   const grid = new THREE.PolarGridHelper(300, 12, 8, 64, 0x3a4a60, 0x2a3646);
-  grid.position.y = -59.9;
+  grid.position.y = -72.9;
   scene.add(grid);
 }
 
 // ------------------------------------------------------------------ 部品と流れ
 
-const parts = createParts();
-const byId = Object.fromEntries(parts.map((p) => [p.id, p]));
 const model = new THREE.Group();
 scene.add(model);
-for (const p of parts) model.add(p.root);
-
 const fluid = createFluid();
 model.add(fluid.group);
 
 // 名前のラベル
 const labels = [];
-for (const p of parts) {
+let showLabels = false;
+function addLabel(p) {
   const div = document.createElement('div');
   div.className = 'label';
-  div.textContent = p.name;
+  div.textContent = p.estimate ? `${p.name}（推定）` : p.name;
   div.addEventListener('click', () => select(p));
   const obj = new CSS2DObject(div);
   obj.position.copy(p.anchor);
   p.root.add(obj);
-  obj.visible = false;
+  obj.visible = showLabels;
   labels.push(obj);
+}
+
+const shared = createSharedParts();
+for (const p of shared) {
+  model.add(p.root);
+  addLabel(p);
+}
+
+// 機種ごとの表示部。はじめて選んだときに作る
+const variantSets = new Map();
+let variant = null;
+let parts = shared;
+let byId = {};
+function registerPartsOf(v) {
+  if (!variantSets.has(v.id)) {
+    const group = new THREE.Group();
+    const list = v.build();
+    for (const p of list) {
+      p.register = true;
+      group.add(p.root);
+      addLabel(p);
+    }
+    model.add(group);
+    variantSets.set(v.id, { group, list });
+  }
+  return variantSets.get(v.id);
 }
 
 // ------------------------------------------------------------------ 状態
@@ -120,8 +144,8 @@ $('btn-explode').addEventListener('click', () => setExplode(1));
 // 断面
 const CLIP_AXES = {
   z: { normal: new THREE.Vector3(0, 0, -1), min: -55, max: 55, def: 0 },
-  x: { normal: new THREE.Vector3(-1, 0, 0), min: -90, max: 90, def: 0 },
-  y: { normal: new THREE.Vector3(0, -1, 0), min: -30, max: 65, def: 10 },
+  x: { normal: new THREE.Vector3(-1, 0, 0), min: -125, max: 125, def: 0 },
+  y: { normal: new THREE.Vector3(0, -1, 0), min: -75, max: 65, def: 10 },
 };
 let clipAxis = 'z';
 const clipPos = $('clip-pos');
@@ -184,7 +208,10 @@ const bindCheck = (id, fn) => {
 bindCheck('chk-oil', (v) => (fluid.show.oil = v));
 bindCheck('chk-pockets', (v) => (fluid.show.pockets = v));
 bindCheck('chk-particles', (v) => (fluid.show.particles = v));
-bindCheck('chk-labels', (v) => labels.forEach((l) => (l.visible = v)));
+bindCheck('chk-labels', (v) => {
+  showLabels = v;
+  labels.forEach((l) => (l.visible = v));
+});
 
 // 部品リスト
 const rows = new Map();
@@ -193,32 +220,43 @@ const MODES = [
   ['ghost', '透明'],
   ['hidden', '隠す'],
 ];
-for (const g of GROUPS) {
-  const h = document.createElement('div');
-  h.className = 'part-group';
-  h.textContent = g.name;
-  $('parts').appendChild(h);
-  for (const id of g.ids) {
-    const p = byId[id];
-    const row = document.createElement('div');
-    row.className = 'part-row';
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = p.name;
-    name.addEventListener('click', () => reveal(p));
-    const seg = document.createElement('div');
-    seg.className = 'seg';
-    const btns = {};
-    for (const [m, label] of MODES) {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.addEventListener('click', () => setMode(p, m));
-      seg.appendChild(b);
-      btns[m] = b;
+function buildPartList(registerParts) {
+  $('parts').textContent = '';
+  rows.clear();
+  const groups = [...SHARED_GROUPS, { name: `表示部（${variant.name}）`, ids: registerParts.map((p) => p.id) }];
+  for (const g of groups) {
+    const h = document.createElement('div');
+    h.className = 'part-group';
+    h.textContent = g.name;
+    $('parts').appendChild(h);
+    for (const id of g.ids) {
+      const p = byId[id];
+      const row = document.createElement('div');
+      row.className = 'part-row';
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = p.name;
+      if (p.estimate) {
+        const est = document.createElement('em');
+        est.className = 'est';
+        est.textContent = '推定';
+        name.appendChild(est);
+      }
+      name.addEventListener('click', () => reveal(p));
+      const seg = document.createElement('div');
+      seg.className = 'seg';
+      const btns = {};
+      for (const [m, label] of MODES) {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.addEventListener('click', () => setMode(p, m));
+        seg.appendChild(b);
+        btns[m] = b;
+      }
+      row.append(name, seg);
+      $('parts').appendChild(row);
+      rows.set(p, { row, btns });
     }
-    row.append(name, seg);
-    $('parts').appendChild(row);
-    rows.set(p, { row, btns });
   }
 }
 
@@ -230,7 +268,55 @@ function setMode(p, m) {
 const setModes = (fn) => parts.forEach((p) => setMode(p, fn(p)));
 $('btn-all-solid').addEventListener('click', () => setModes(() => 'solid'));
 $('btn-all-ghost').addEventListener('click', () => setModes(() => 'ghost'));
-setModes(() => 'solid');
+
+// ------------------------------------------------------------------ 機種
+
+const variantButtons = new Map();
+for (const v of VARIANTS) {
+  const b = document.createElement('button');
+  b.textContent = v.name;
+  b.addEventListener('click', () => useVariant(v.id));
+  $('variants').appendChild(b);
+  variantButtons.set(v.id, b);
+}
+
+function useVariant(id) {
+  const v = VARIANTS.find((x) => x.id === id) ?? VARIANTS[0];
+  const keep = new Map(shared.map((p) => [p.id, p.mode]));
+  variant = v;
+  for (const [vid, set] of variantSets) set.group.visible = vid === v.id;
+  const set = registerPartsOf(v);
+  set.group.visible = true;
+  parts = [...shared, ...set.list];
+  byId = Object.fromEntries(parts.map((p) => [p.id, p]));
+  if (selected && !parts.includes(selected)) select(null);
+  buildPartList(set.list);
+  for (const p of parts) setMode(p, keep.get(p.id) ?? 'solid');
+  for (const [vid, b] of variantButtons) b.classList.toggle('on', vid === v.id);
+  $('mode-label').textContent = `CONTOIL ${v.name}（DN 15）・回転ピストン式 油用流量計`;
+  const dl = $('variant-info');
+  dl.textContent = '';
+  for (const [k, val] of [
+    ['表示', v.kind],
+    ['精度', v.accuracy],
+    ['出力', v.outputs],
+    ['電源', v.power],
+  ]) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = val;
+    dl.append(dt, dd);
+  }
+  $('variant-note').textContent = v.note;
+  $('variant-est').textContent = v.estimate;
+  $('variant-est').hidden = !v.estimate;
+  try {
+    history.replaceState(null, '', `#${v.id}`);
+  } catch {
+    /* 使えなくても動く */
+  }
+}
 
 // ------------------------------------------------------------------ 部品を選ぶ
 
@@ -250,6 +336,7 @@ function select(p, focus = false) {
   $('pi-name').textContent = p.name;
   $('pi-mat').textContent = `材質: ${p.material}`;
   $('pi-role').textContent = p.role;
+  $('pi-est').hidden = !p.estimate;
   $('part-info').hidden = false;
   if (focus) focusOn(p);
 }
@@ -257,7 +344,7 @@ function select(p, focus = false) {
 const SHELLS = ['housing', 'chamber', 'cover', 'coverScrews', 'smallGasket', 'bigGasket', 'topLid', 'lidScrews', 'registerCase'];
 function reveal(p) {
   setExplode(0);
-  for (const id of SHELLS) if (id !== p.id && byId[id].mode === 'solid') setMode(byId[id], 'ghost');
+  for (const id of SHELLS) if (byId[id] && id !== p.id && byId[id].mode === 'solid') setMode(byId[id], 'ghost');
   if (p.mode !== 'solid') setMode(p, 'solid');
   select(p, true);
 }
@@ -311,13 +398,13 @@ const VIEWS = {
     setExplode(0);
     setClip(false);
     setModes(() => 'solid');
-    flyTo([190, 140, 230], [25, 5, 0]);
+    flyTo([230, 160, 280], [25, -5, 0]);
   },
   top() {
     setExplode(0);
     setClip(false);
-    const hide = new Set(['cover', 'coverScrews', 'driveMagnet', 'bigGasket', 'topLid', 'lidScrews', 'followerMagnet', 'gears', 'counter', 'registerCase']);
-    setModes((p) => (hide.has(p.id) ? 'hidden' : p.id === 'housing' ? 'ghost' : 'solid'));
+    const hide = new Set(['cover', 'coverScrews', 'driveMagnet', 'bigGasket', 'topLid', 'lidScrews']);
+    setModes((p) => (hide.has(p.id) || p.register ? 'hidden' : p.id === 'housing' ? 'ghost' : 'solid'));
     flyTo([28, 175, 55], [28, 8, -4]);
   },
   section() {
@@ -325,20 +412,20 @@ const VIEWS = {
     setModes(() => 'solid');
     setClipAxis('z');
     setClip(true);
-    flyTo([90, 85, 215], [25, 10, 0]);
+    flyTo([100, 90, 250], [25, -2, 0]);
   },
   exploded() {
     setClip(false);
     setModes(() => 'solid');
     setExplode(1);
-    flyTo([420, 330, 520], [40, 135, 0]);
+    flyTo([460, 360, 600], [40, 140, 0]);
   },
   flow() {
     setExplode(0);
     setClip(false);
     const ghost = new Set(['housing', 'chamber', 'cover', 'topLid', 'registerCase', 'bigGasket', 'smallGasket', 'lidScrews', 'coverScrews']);
     setModes((p) => (ghost.has(p.id) ? 'ghost' : 'solid'));
-    flyTo([140, 150, 190], [20, 5, 0]);
+    flyTo([160, 160, 220], [20, -5, 0]);
   },
   reset() {
     VIEWS.overview();
@@ -351,8 +438,9 @@ const VIEWS = {
 };
 for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => VIEWS[b.dataset.view]());
 
-camera.position.set(190, 140, 230);
-controls.target.set(25, 5, 0);
+camera.position.set(230, 160, 280);
+controls.target.set(25, -5, 0);
+useVariant(decodeURIComponent(location.hash.slice(1)) || 'VZO');
 VIEWS.overview();
 tween.t = 0.999;
 
@@ -412,4 +500,4 @@ addEventListener('resize', () => {
 });
 
 // 確認用
-window.__contoil = { state, parts: byId, VIEWS, setClipAxis, setClip, setMode, select };
+window.__contoil = { state, get parts() { return byId; }, VIEWS, setClipAxis, setClip, setMode, select, useVariant };

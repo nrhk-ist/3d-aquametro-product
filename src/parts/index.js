@@ -1,5 +1,6 @@
 // 部品の一覧。並びは「組み立てる順」（下から上）で、画面の部品リストもこの順に出す
 import { createHousing } from './housing.js';
+import { createCouplings } from './couplings.js';
 import { createStrainer } from './strainer.js';
 import { createSmallGasket, createBigGasket } from './gaskets.js';
 import { createChamber } from './chamber.js';
@@ -11,14 +12,12 @@ import { createCover } from './cover.js';
 import { createCoverScrews, createLidScrews } from './screws.js';
 import { createDriveMagnet } from './driveMagnet.js';
 import { createTopLid } from './topLid.js';
-import { createFollowerMagnet } from './followerMagnet.js';
-import { createGears } from './gears.js';
-import { createCounter } from './counter.js';
-import { createRegisterCase } from './registerCase.js';
 
-export function createParts() {
+// どの機種でも同じ計量部（本体・計量室・ピストン）
+export function createSharedParts() {
   return [
     createHousing(),
+    createCouplings(),
     createStrainer(),
     createSmallGasket(),
     createChamber(),
@@ -32,16 +31,11 @@ export function createParts() {
     createBigGasket(),
     createTopLid(),
     createLidScrews(),
-    createFollowerMagnet(),
-    createGears(),
-    createCounter(),
-    createRegisterCase(),
   ];
 }
 
-// 部品のまとまり（画面の部品リストの見出し）
-export const GROUPS = [
-  { name: '本体', ids: ['housing', 'strainer', 'smallGasket', 'bigGasket', 'topLid', 'lidScrews'] },
-  { name: '計量部（流れを測る部分）', ids: ['chamber', 'plate', 'piston', 'roller', 'driver', 'cover', 'coverScrews', 'driveMagnet'] },
-  { name: '積算計（表示部）', ids: ['followerMagnet', 'gears', 'counter', 'registerCase'] },
+// 部品のまとまり（画面の部品リストの見出し）。表示部は機種ごとに variants.js で決まる
+export const SHARED_GROUPS = [
+  { name: '本体', ids: ['housing', 'couplings', 'strainer', 'smallGasket', 'bigGasket', 'topLid', 'lidScrews'] },
+  { name: '計量部（流れを測る部分・全機種共通）', ids: ['chamber', 'plate', 'piston', 'roller', 'driver', 'cover', 'coverScrews', 'driveMagnet'] },
 ];

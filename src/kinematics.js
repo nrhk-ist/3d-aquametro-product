@@ -23,7 +23,8 @@ export const G = {
   portHole: 4, // ポートの穴の半径
   bossR: 5, // ふたのガイド（固定）の半径
   rollerR: 3.5, // ガイドローラーの半径。bossR + rollerR = e
-  pipeY: -14, // 配管の中心の高さ
+  pipeY: -27, // 配管の中心の高さ（上ぶたの上面まで h1 = 65 mm、データシートの寸法表）
+  bottomY: -72, // 本体の底（配管の中心から下へ b = 45 mm）
 };
 
 // CONTOIL VZO 15 の計量室の 1 サイクルの体積（データシートの値）

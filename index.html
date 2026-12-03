@@ -32,6 +32,7 @@
       <h3 id="pi-name"></h3>
       <p class="pi-mat" id="pi-mat"></p>
       <p id="pi-role"></p>
+      <p class="est-note" id="pi-est" hidden>この部品の形と位置は、資料に説明がないため推定で描いています。</p>
       <div class="row">
         <button id="pi-solo">この部品だけ見る</button>
         <button id="pi-ghost">半透明にする</button>
@@ -42,6 +43,15 @@
     <aside id="panel" class="open">
       <button id="panel-toggle" aria-label="メニューを開閉">≡ メニュー</button>
       <div class="panel-body">
+        <section>
+          <h2>機種</h2>
+          <div class="grid variants" id="variants"></div>
+          <dl class="variant-info" id="variant-info"></dl>
+          <p class="hint" id="variant-note"></p>
+          <p class="hint est-note" id="variant-est" hidden></p>
+          <p class="hint">計量部（本体・計量室・ピストン）は全機種で共通で、上に載る表示部が違います。</p>
+        </section>
+
         <section>
           <h2>見る</h2>
           <div class="grid">
@@ -130,10 +140,11 @@
           <p>
             参考:
             <a href="https://www.aquametro-oil-marine.com/en/products/contoil.html" target="_blank" rel="noopener">Aquametro Oil &amp; Marine「CONTOIL」製品ページ</a>、
-            CONTOIL VZ. DN15–50 データシート（部品構成・材質・流量範囲・計量室の体積）。
+            CONTOIL VZ. DN15–50 データシート（部品構成・材質・流量範囲・計量室の体積・外形寸法）、
+            VZF II / VZFA II 取扱説明書、パンフレット。
           </p>
           <p>
-            外形は VZO 15（ねじ込み形）の公開寸法をもとにした目安で、内部の寸法・形は原理が分かりやすいように描いたものです。メーカーの図面・公式の3Dデータではありません。
+            外形は VZO 15（ねじ込み形）の寸法表（全長 165 mm、継手込み 240 mm、配管の中心から底まで 45 mm・上ぶたまで 65 mm、表示部の直径 105 mm）に合わせ、内部の寸法・形は原理が分かりやすいように描いたものです。「推定」の付いた部品は資料に説明がなく、形や位置を推定しています。メーカーの図面・公式の3Dデータではありません。
           </p>
         </footer>
       </div>

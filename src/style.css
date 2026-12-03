@@ -474,3 +474,51 @@ button.active,
     left: 8px;
   }
 }
+
+/* 機種 */
+.variants {
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+}
+
+.variants button {
+  padding: 6px 4px;
+  font-size: 12px;
+}
+
+.variants button.on {
+  background: var(--accent);
+  border-color: #8db7ff;
+}
+
+.variant-info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.variant-info dt {
+  color: var(--muted);
+}
+
+.variant-info dd {
+  margin: 0;
+}
+
+.est {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-style: normal;
+  color: #ffd38a;
+  border: 1px solid rgba(255, 211, 138, 0.5);
+  border-radius: 4px;
+  vertical-align: 1px;
+}
+
+.est-note {
+  color: #ffd38a !important;
+}

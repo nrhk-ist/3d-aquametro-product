@@ -20,6 +20,7 @@ function inletPoints() {
   const p = portWorld(1, 0);
   const y = G.pipeY;
   return [
+    new THREE.Vector3(-120, y, 0),
     new THREE.Vector3(-84, y, 0),
     new THREE.Vector3(-62, y, 0),
     new THREE.Vector3(-40, y, 0),
@@ -62,9 +63,9 @@ export function createFluid() {
     ductGroup.add(m);
   }
   for (const s of [-1, 1]) {
-    const g = new THREE.CylinderGeometry(9.8, 9.8, 44, 32, 1, true);
+    const g = new THREE.CylinderGeometry(8.4, 8.4, 80, 32, 1, true);
     g.rotateZ(Math.PI / 2);
-    g.translate(s * 62, G.pipeY, 0);
+    g.translate(s * 80, G.pipeY, 0);
     const m = new THREE.Mesh(g, oilMat);
     m.renderOrder = 2;
     ductGroup.add(m);
