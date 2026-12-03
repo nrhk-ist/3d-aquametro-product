@@ -140,7 +140,8 @@ export class Part {
     }
     if (cap) {
       if (!this.capMat) {
-        const c = (mat.color ?? new THREE.Color(0x888888)).clone().lerp(new THREE.Color(0xffffff), 0.15);
+        // 塗装した部品は、切り口に地の金属の色を出す（capColor）
+        const c = this.capColor != null ? new THREE.Color(this.capColor) : (mat.color ?? new THREE.Color(0x888888)).clone().lerp(new THREE.Color(0xffffff), 0.15);
         this.capMat = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide });
         clipped.add(this.capMat);
         applyClip(this.capMat);
