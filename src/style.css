@@ -546,3 +546,121 @@ button.active,
   text-decoration: none;
   font-size: 13px;
 }
+
+/* AR（カメラの映像に重ねる） */
+#ar-btn {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+#ar-btn:hover {
+  background: var(--accent-2);
+}
+
+#ar-bar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: min(560px, calc(100% - 16px));
+  padding: 8px 12px;
+  background: var(--panel);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+#ar-bar[hidden],
+#ar-toast[hidden] {
+  display: none;
+}
+
+#ar-bar p {
+  margin: 0 0 6px;
+  line-height: 1.5;
+}
+
+#ar-bar .row {
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#ar-xr-tools {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+#ar-xr-tools[hidden] {
+  display: none;
+}
+
+#ar-bar button.on {
+  background: var(--accent);
+}
+
+#ar-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  width: min(460px, calc(100% - 16px));
+  padding: 10px 14px;
+  background: #5a1d1d;
+  color: #fff;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+body.ar-on #ar-btn,
+body.ar-on #title {
+  display: none;
+}
+
+/* WebXR の間は、カメラの映像が透けて見えるように背景を消す */
+html:has(body.ar-xr),
+body.ar-xr {
+  background: transparent;
+}
+
+body.ar-xr #app {
+  visibility: hidden;
+}
+
+@media (max-width: 700px) {
+  #ar-btn {
+    top: auto;
+    left: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    transform: none;
+    height: 40px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 700px) {
+  #ar-bar {
+    font-size: 12px;
+  }
+
+  body.ar-on #readout {
+    top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+  }
+}

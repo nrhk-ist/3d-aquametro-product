@@ -7,6 +7,7 @@ import { createImpeller } from './impeller.js';
 import { createCoriolis, DT_PER_KGH } from './coriolis.js';
 import { LIQUIDS, TAU } from './liquids.js';
 import { clipPlane, setClipping } from '../parts/common.js';
+import { setupAR } from '../ar.js';
 
 const isMobile = matchMedia('(max-width: 700px)').matches;
 const $ = (id) => document.getElementById(id);
@@ -48,6 +49,7 @@ Object.assign(sun.shadow.camera, { left: -600, right: 600, top: 400, bottom: -40
 scene.add(sun);
 
 const FLOOR_Y = -185;
+let grid;
 {
   const g = new THREE.PlaneGeometry(1600, 900);
   g.rotateX(-Math.PI / 2);
@@ -55,7 +57,7 @@ const FLOOR_Y = -185;
   floor.position.y = FLOOR_Y;
   floor.receiveShadow = true;
   scene.add(floor);
-  const grid = new THREE.GridHelper(1600, 32, 0x3a4a60, 0x2a3646);
+  grid = new THREE.GridHelper(1600, 32, 0x3a4a60, 0x2a3646);
   grid.position.y = FLOOR_Y + 0.1;
   scene.add(grid);
 }
@@ -488,8 +490,9 @@ function updateReadout() {
 
 const timer = new THREE.Timer();
 timer.connect(document);
-function frame(time) {
+function frame(time, xrFrame) {
   timer.update(time);
+  ar.update(xrFrame);
   const dt = Math.max(0, Math.min(timer.getDelta(), 0.05));
   for (const m of Object.values(meters)) m.update(dt, state);
   if (time - lastText > 200) {
@@ -498,17 +501,22 @@ function frame(time) {
     for (const m of Object.values(meters)) m.drawDisplay();
   }
   drawScope();
-  if (tween.t < 1) {
-    tween.t = Math.min(1, tween.t + dt / 1.0);
-    const k = 1 - (1 - tween.t) ** 3;
-    camera.position.lerpVectors(tween.from.pos, tween.to.pos, k);
-    controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+  // WebXR の間は端末の動きが視点になる
+  if (!ar.xr) {
+    if (tween.t < 1) {
+      tween.t = Math.min(1, tween.t + dt / 1.0);
+      const k = 1 - (1 - tween.t) ** 3;
+      camera.position.lerpVectors(tween.from.pos, tween.to.pos, k);
+      controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+    }
+    controls.update();
   }
-  controls.update();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
-  requestAnimationFrame(frame);
 }
+
+// カメラの映像に重ねる（AR）。配管の下の床を現実の床・机に合わせる
+const ar = setupAR({ renderer, scene, camera, floorY: FLOOR_Y, hideInAR: [grid], clipPlanes: [clipPlane] });
 
 const start = decodeURIComponent(location.hash.slice(1));
 camera.position.set(...VIEWS.all[0]);
@@ -516,9 +524,10 @@ controls.target.set(...VIEWS.all[1]);
 setFlow(300);
 setFocus(METHODS[start] ? start : 'all');
 tween.t = start && METHODS[start] ? 0 : 1;
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 
 addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
@@ -526,4 +535,4 @@ addEventListener('resize', () => {
 });
 
 // 確認用
-window.__compare = { state, meters, setFocus, flyTo, setFlow, DT_PER_KGH };
+window.__compare = { ar, state, meters, setFocus, flyTo, setFlow, DT_PER_KGH };

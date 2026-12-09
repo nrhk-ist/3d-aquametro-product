@@ -7,6 +7,7 @@ import { VARIANTS } from './variants.js';
 import { clipPlane, clipState, setClipping } from './parts/common.js';
 import { createFluid } from './fluid.js';
 import { CYCLE_VOLUME_L, TAU, G } from './kinematics.js';
+import { setupAR } from './ar.js';
 
 const isMobile = matchMedia('(max-width: 700px)').matches;
 
@@ -51,6 +52,7 @@ sun.shadow.bias = -0.0005;
 scene.add(sun);
 
 // 床（影を受けるだけ）
+let grid;
 {
   const g = new THREE.CircleGeometry(600, 64);
   g.rotateX(-Math.PI / 2);
@@ -58,7 +60,7 @@ scene.add(sun);
   floor.position.y = G.bottomY - 1;
   floor.receiveShadow = true;
   scene.add(floor);
-  const grid = new THREE.PolarGridHelper(300, 12, 8, 64, 0x3a4a60, 0x2a3646);
+  grid = new THREE.PolarGridHelper(300, 12, 8, 64, 0x3a4a60, 0x2a3646);
   grid.position.y = G.bottomY - 0.9;
   scene.add(grid);
 }
@@ -520,8 +522,9 @@ const timer = new THREE.Timer();
 timer.connect(document);
 const fmt = (n, d) => n.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-function frame(time) {
+function frame(time, xrFrame) {
   timer.update(time);
+  ar.update(xrFrame);
   const dt = Math.max(0, Math.min(timer.getDelta(), 0.05));
 
   // ピストンの回転: 1 回転 = CYCLE_VOLUME_L
@@ -551,13 +554,16 @@ function frame(time) {
   }
   fluid.update(state.theta, byId.chamber.root.position, state.explode);
 
-  if (tween.t < 1) {
-    tween.t = Math.min(1, tween.t + dt / 0.9);
-    const k = 1 - (1 - tween.t) ** 3;
-    camera.position.lerpVectors(tween.from.pos, tween.to.pos, k);
-    controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+  // WebXR の間は端末の動きが視点になる
+  if (!ar.xr) {
+    if (tween.t < 1) {
+      tween.t = Math.min(1, tween.t + dt / 0.9);
+      const k = 1 - (1 - tween.t) ** 3;
+      camera.position.lerpVectors(tween.from.pos, tween.to.pos, k);
+      controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+    }
+    controls.update();
   }
-  controls.update();
 
   $('ro-flow').textContent = `${fmt(state.flow, 0)} L/h`;
   $('ro-rps').textContent = `${fmt(rps, 2)} 回/秒`;
@@ -566,11 +572,14 @@ function frame(time) {
 
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+// カメラの映像に重ねる（AR）
+const ar = setupAR({ renderer, scene, camera, floorY: G.bottomY - 1, hideInAR: [grid], clipPlanes: [clipPlane], center: new THREE.Vector3(0, 0, 0) });
+renderer.setAnimationLoop(frame);
 
 addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
@@ -578,4 +587,4 @@ addEventListener('resize', () => {
 });
 
 // 確認用
-window.__contoil = { setCompare, showChanged, state, get parts() { return byId; }, VIEWS, setClipAxis, setClip, setMode, select, useVariant };
+window.__contoil = { ar, setCompare, showChanged, state, get parts() { return byId; }, VIEWS, setClipAxis, setClip, setMode, select, useVariant };
