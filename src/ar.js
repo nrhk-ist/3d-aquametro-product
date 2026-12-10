@@ -9,6 +9,7 @@ import * as THREE from 'three';
 // モデルは mm、WebXR は m で表すので、AR の間はシーン全体を 1/1000 にして置いた場所へ動かす。
 
 const MM = 0.001;
+const QL_LABEL = '机に実物大で置く';
 const SCALES = [
   [1, '実物大'],
   [2, '2 倍'],
@@ -25,7 +26,7 @@ const SCALES = [
  * @param {THREE.Plane[]} [o.clipPlanes] 断面に使う平面（モデルの座標で決めたもの）
  * @param {THREE.Vector3} [o.center] 置く場所に合わせるモデルの中心（mm、床の上の点）
  */
-export function setupAR({ renderer, scene, camera, floorY, hideInAR = [], clipPlanes = [], center = new THREE.Vector3() }) {
+export function setupAR({ renderer, scene, camera, floorY, hideInAR = [], clipPlanes = [], center = new THREE.Vector3(), exportNote = '' }) {
   renderer.xr.enabled = true;
 
   const ui = buildUI();
@@ -302,6 +303,160 @@ export function setupAR({ renderer, scene, camera, floorY, hideInAR = [], clipPl
 
   // ------------------------------------------------------------------ ボタン
 
+  // ------------------------------------------------------------------ iPhone・iPad: Quick Look で机に実物大で置く
+  //
+  // 画面に出ている形（機種・分解・表示/透明/隠す）をそのまま USDZ に書き出し、iOS の AR Quick Look で開く。
+  // 単位は m（実物大）。Quick Look の中では形は固定で、指で動かす・回す・拡大縮小ができる。
+
+  const quickLook = (() => {
+    const a = document.createElement('a');
+    return !!a.relList?.supports?.('ar');
+  })();
+  let exporterPromise = null;
+  const loadExporter = () => (exporterPromise ??= import('three/addons/exporters/USDZExporter.js').then((m) => new m.USDZExporter()));
+  const backGeos = new WeakMap();
+  // USDZ には両面の材料がないので、両面で描く部品には裏向きの面を足す
+  function backFaces(geo) {
+    if (!backGeos.has(geo)) {
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+
+      const swap = (attr) => {
+        if (!attr) return;
+        for (let i = 0; i < attr.count; i += 3)
+          for (let k = 0; k < attr.itemSize; k++) {
+            const a = attr.getComponent(i + 1, k);
+            attr.setComponent(i + 1, k, attr.getComponent(i + 2, k));
+            attr.setComponent(i + 2, k, a);
+          }
+      };
+      for (const name of Object.keys(g.attributes)) swap(g.attributes[name]);
+      const n = g.attributes.normal;
+      if (n) for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+      backGeos.set(geo, g);
+    }
+    return backGeos.get(geo);
+  }
+
+  async function exportUSDZ() {
+    const exporter = await loadExporter();
+    scene.updateMatrixWorld(true);
+    const skip = new Set(hideInAR);
+    const roots = scene.children.filter((o) => !o.isLight && !skip.has(o) && !o.userData.noExport && !(o.isMesh && o.material?.isShadowMaterial) && o.visible);
+    // 書き出すあいだだけ、切り口用の面・流れの粒を隠し、両面の部品に裏の面を足す
+    const restore = [];
+    const added = [];
+    for (const r of roots)
+      r.traverse((o) => {
+        if (!o.visible) return;
+        if (o.userData.isCap || o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite) {
+          restore.push(o);
+          return;
+        }
+        if (o.isMesh && !Array.isArray(o.material) && o.material.side === THREE.DoubleSide && !o.userData.isBack) {
+          const b = new THREE.Mesh(backFaces(o.geometry), o.material);
+          b.userData.isBack = true;
+          added.push([o, b]);
+        }
+      });
+    for (const o of restore) o.visible = false;
+    for (const [o, b] of added) o.add(b);
+    // 実物大（mm → m）。床の上に載るように、いちばん下を 0、真ん中を原点にする
+    const box = new THREE.Box3();
+    const gb = new THREE.Box3();
+    for (const r of roots)
+      r.traverseVisible((o) => {
+        if (!o.isMesh || o.userData.isCap || o.userData.isBack || o.isInstancedMesh) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        box.union(gb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+      });
+    const c = box.getCenter(new THREE.Vector3());
+    const root = new THREE.Group();
+    root.scale.setScalar(MM);
+    root.position.set(-c.x * MM, -box.min.y * MM, -c.z * MM);
+    root.updateMatrix();
+    // 生きているシーンの親子関係は変えずに、書き出す木だけを作る
+    root.children = roots;
+    let promise;
+    try {
+      promise = exporter.parseAsync(root, { quickLookCompatible: true, includeAnchoringProperties: true, ar: { anchoring: { type: 'plane' }, planeAnchoring: { alignment: 'horizontal' } } });
+    } finally {
+      root.children = [];
+      for (const o of restore) o.visible = true;
+      for (const [o, b] of added) o.remove(b);
+    }
+    const buf = await promise;
+    return { buffer: buf, size: box.getSize(new THREE.Vector3()) };
+  }
+
+  // 書き出しに時間がかかると、タップの直後でなくなって Quick Look が開かないことがあるので、
+  // すぐに終わらなかったときは「開く」ボタンにして、もう一度タップしてもらう
+  let qlBusy = false;
+  let qlReady = null;
+  function launchQuickLook(url) {
+    const a = document.createElement('a');
+    a.rel = 'ar';
+    a.href = url;
+    a.download = 'model.usdz';
+    a.appendChild(document.createElement('img'));
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 60000);
+  }
+  function setQlLabel(text, ready = false) {
+    ui.qlLabel.textContent = text;
+    ui.ql.classList.toggle('ready', ready);
+  }
+  async function openQuickLook() {
+    if (qlReady) {
+      const url = qlReady;
+      qlReady = null;
+      setQlLabel(QL_LABEL);
+      launchQuickLook(url);
+      return;
+    }
+    if (qlBusy) return;
+    qlBusy = true;
+    const t0 = performance.now();
+    setQlLabel('実物大のモデルを準備中…');
+    if (clipPlanes.length && document.querySelector('#chk-clip')?.checked) toast(ui, '断面（半分に切る）は Quick Look では表示されません。切らない形で開きます。');
+    try {
+      const { buffer } = await exportUSDZ();
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'model/vnd.usdz+zip' }));
+      if (performance.now() - t0 < 900) {
+        setQlLabel(QL_LABEL);
+        launchQuickLook(url);
+      } else {
+        qlReady = url;
+        setQlLabel('準備できました。タップで開く', true);
+      }
+    } catch (e) {
+      console.warn(e);
+      setQlLabel(QL_LABEL);
+      toast(ui, 'Quick Look 用のモデルを作れませんでした。');
+    } finally {
+      qlBusy = false;
+    }
+  }
+  // 形を変えたら、準備したモデルは捨てる
+  const dropReady = (e) => {
+    if (!qlReady || (e.target instanceof Element && e.target.closest('#ar-ql'))) return;
+    URL.revokeObjectURL(qlReady);
+    qlReady = null;
+    setQlLabel(QL_LABEL);
+  };
+  document.addEventListener('click', dropReady, true);
+  document.addEventListener('input', dropReady, true);
+  if (quickLook) {
+    ui.ql.hidden = false;
+    loadExporter();
+  }
+  ui.ql.addEventListener('click', openQuickLook);
+  if (exportNote) ui.ql.title = exportNote;
+
   let xrSupported = false;
   ui.btn.addEventListener('click', () => (xrSupported ? startXR() : startCamera()));
   ui.exit.addEventListener('click', () => {
@@ -340,6 +495,8 @@ export function setupAR({ renderer, scene, camera, floorY, hideInAR = [], clipPl
 
   ar.start = () => (xrSupported ? startXR() : startCamera());
   ar.startCamera = startCamera;
+  ar.exportUSDZ = exportUSDZ; // 確認用
+  ar.quickLook = quickLook;
   ar.place = onSelect; // 確認用（画面をタップしたのと同じ）
   ar.stop = () => ui.exit.click();
   return ar;
@@ -353,7 +510,15 @@ function buildUI() {
   btn.type = 'button';
   btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg><span>カメラ映像に重ねる</span>';
   const btnLabel = btn.querySelector('span');
-  document.body.appendChild(btn);
+  const ql = document.createElement('button');
+  ql.id = 'ar-ql';
+  ql.type = 'button';
+  ql.hidden = true;
+  ql.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.5 3.6L12 11.5 5.5 7.9 12 4.3ZM5 9.6l6 3.3v6.6l-6-3.3V9.6Zm8 9.9v-6.6l6-3.3v6.6l-6 3.3Z"/></svg><span>${QL_LABEL}</span>`;
+  const btns = document.createElement('div');
+  btns.id = 'ar-btns';
+  btns.append(ql, btn);
+  document.body.appendChild(btns);
 
   const bar = document.createElement('div');
   bar.id = 'ar-bar';
@@ -377,6 +542,8 @@ function buildUI() {
   return {
     btn,
     btnLabel,
+    ql,
+    qlLabel: ql.querySelector('span'),
     bar,
     msg: bar.querySelector('#ar-msg'),
     xrTools: bar.querySelector('#ar-xr-tools'),

@@ -548,13 +548,24 @@ button.active,
 }
 
 /* AR（カメラの映像に重ねる） */
-#ar-btn {
+#ar-btns {
   position: fixed;
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
   display: flex;
+  gap: 8px;
+}
+
+#ar-btns button[hidden] {
+  display: none;
+}
+
+#ar-btn,
+#ar-ql {
+  display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   height: 40px;
@@ -568,8 +579,19 @@ button.active,
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
-#ar-btn:hover {
+#ar-btn:hover,
+#ar-ql:hover {
   background: var(--accent-2);
+}
+
+#ar-ql.ready {
+  background: #1f9d55;
+}
+
+/* iPhone では Quick Look（実物大）を主に、カメラに重ねる方を控えめに */
+#ar-ql:not([hidden]) + #ar-btn {
+  background: var(--panel);
+  border: 1px solid var(--line);
 }
 
 #ar-bar {
@@ -629,7 +651,7 @@ button.active,
   font-size: 13px;
 }
 
-body.ar-on #ar-btn,
+body.ar-on #ar-btns,
 body.ar-on #title {
   display: none;
 }
@@ -645,11 +667,17 @@ body.ar-xr #app {
 }
 
 @media (max-width: 700px) {
-  #ar-btn {
+  #ar-btns {
     top: auto;
     left: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
     transform: none;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  #ar-btn,
+  #ar-ql {
     height: 40px;
     font-size: 13px;
   }
